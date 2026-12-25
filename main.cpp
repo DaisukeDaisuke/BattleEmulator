@@ -696,6 +696,18 @@ void parseActions(const std::string& str, int actions[350]){
 }
 
 
+// 敵先行で死亡したターンは味方行動列にない。入力照合側でのみ観測末尾まで再生する。
+static bool isDefeated(const Player initial[2], uint64_t seed, const int aActions[350],
+                       const int eActions[350], const int damages[350]) {
+	Player players[2] = {initial[0], initial[1]};
+	int position = 1;
+	uint64_t nowState = 0;
+	lcg::init(seed);
+	const bool matched = BattleEmulator::Main(&position, 350, aActions, players, nullptr, seed,
+	                                          eActions, damages, BattleEmulator::CHECK_DEFEAT, &nowState);
+	return matched && !Player::isPlayerAlive(players[0]);
+}
+
 // メインループ
 void mainLoop(const Player copiedPlayers[2]){
 	int eActions[350] = {0};
@@ -756,6 +768,10 @@ void mainLoop(const Player copiedPlayers[2]){
 
 			auto seed = BruteForceRequest(copiedPlayers, hours, minutes, seconds, turns, eActions, aActions, damages);
 			if(foundSeeds == 1){
+				if (isDefeated(copiedPlayers, seed, aActions, eActions, damages)) {
+					std::cout << "**YOU WILL NOW LOSE!**\n";
+					continue;
+				}
 				std::stringstream ss2;
 				if(!SearchRequest(copiedPlayers, seed, aActions, true, ss2)){
 					if(usesBudgetedSearch()){
@@ -872,6 +888,10 @@ namespace {
     }
 
     std::string buildDumpOutput(const Player copiedPlayers[2], uint64_t seed, int numThreads, bool dropbug) {
+        if (isDefeated(copiedPlayers, seed, aActions5, eActions5, damages5)) {
+            return "**YOU WILL NOW LOSE!**\nstartturn=" + std::to_string(BattleEmulator::getStartTurn()) + "\n";
+        }
+
         lcg::init(seed, true);
 
         BattleEmulator::ResetTurnProcessed();

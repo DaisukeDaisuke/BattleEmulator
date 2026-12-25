@@ -375,6 +375,8 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                 int need = eActions[exCounter1++];
                 if (need == -1) {
                     startTurn = counterJ - 1;
+                    // 2手目の予定を照合する時点では、1手目のダメージはまだ未反映。
+                    if (mode == CHECK_DEFEAT && counter == 1) break;
                     return true;
                 }
                 auto & ac = enemyAction[counter];
@@ -389,7 +391,7 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
 
         int32_t actionTable = -1;
 
-        if (Gene[genePosition] == 0 || Gene[genePosition] == -1) {
+        if (genePosition != -1 && (Gene[genePosition] == 0 || Gene[genePosition] == -1)) {
             genePosition = -1;
             //throw std::invalid_argument("GenePosition is invalid");
         }
@@ -449,7 +451,9 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
 
             int basedamage = 0;
             if ((t == 0 && !player0_has_initiative) || (t == 1 && player0_has_initiative)) {
-                for (int c: enemyAction) {
+                for (int i = 0; i < 2; ++i) {
+                    if (i == counter) return damages[exCounter] == -1;
+                    int c = enemyAction[i];
                     DEBUG_TRACE(std::cout << "TRACE boundary start FUN_02158dfc position=" << *position << '\n');
                     //--------start_FUN_02158dfc-------
                     if (lcg::getPercent<100>(position) < mitoreP) {

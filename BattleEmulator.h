@@ -13,6 +13,7 @@
 
 class BattleEmulator {
 public:
+    static constexpr int CHECK_DEFEAT = -3; // 観測済みの敵行動だけを実行して HP を確認
     static constexpr int TYPE_2A = 0;
     static constexpr int TYPE_2B = 1;
     static constexpr int TYPE_2C = 2;
