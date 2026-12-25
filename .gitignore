@@ -1,0 +1,8 @@
+/build*/
+/.work/
+/camera/*_generated.hpp
+__pycache__/
+*.dst
+*.dsm
+*.nds
+*.ppm
