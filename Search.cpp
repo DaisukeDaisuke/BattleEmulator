@@ -1,4 +1,5 @@
 #include "Search.h"
+#include "DamageSources.h"
 #include "lcg.h"
 #include <algorithm>
 #include <exception>
@@ -19,7 +20,8 @@ bool Input::matches(const BE::Turn& t, BE::State& s) const {
         // (0) but excluding recovery, self-target dummies and immune spells.
         if (e.action == BE::ATTACK_ENEMY || e.action == BE::MERA || e.action == BE::ATTACK_ALLY
             || e.action == BE::METAL_SLASH || e.action == BE::DRAGON_SLASH) {
-            if (damageLog[s.observedDamage++] != e.damage) return false;
+            if (!damage_source::matches(damageLog[s.observedDamage++], e.damage, e.action,
+                                        (i == 0) != t.playerFirst)) return false;
         }
     }
     return !lastObserved || s.observedDamage == int(damageLog.size());

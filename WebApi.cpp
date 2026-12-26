@@ -1,4 +1,5 @@
 #include "Search.h"
+#include "DamageSources.h"
 #include <algorithm>
 #include <charconv>
 #include <climits>
@@ -99,13 +100,18 @@ EMSCRIPTEN_KEEPALIVE int wasm_prepare_input(const char* text) {
         std::string_view s(text);
         if (s.starts_with("b ")) s.remove_prefix(2); // app.js passes console mode through
         if (s.find('-') == s.npos) { chronological(s); return 1; }
-        if (s.ends_with('-') && std::count(s.begin(),s.end(),'-') == 3) s.remove_suffix(1);
+        std::string grouped(s);
+        damage_source::Sources sources;
+        if (!sources.split(grouped, 3)) throw std::invalid_argument("invalid damage sources");
+        s = grouped;
         const auto a = s.find('-'), b = s.find('-',a+1);
         if (b == s.npos || s.find('-',b+1) != s.npos)
             throw std::invalid_argument("input format: enemyActions-heroActions-damages-");
         auto enemy = fields(s.substr(0,a));
         auto hero = fields(s.substr(a+1,b-a-1));
         damages = fields(s.substr(b+1));
+        if (!sources.bind(damages.data(), damages.size()))
+            throw std::invalid_argument("expected one source ID per damage");
         if (hero.empty() || hero.size()>64 || enemy.size()>hero.size() || damages.size()>2*hero.size())
             throw std::invalid_argument("expected 1..64 hero actions and consistent observation lengths");
         for (size_t i=0; i<hero.size(); ++i) {
