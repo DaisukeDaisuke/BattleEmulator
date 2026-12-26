@@ -6,6 +6,7 @@
 #include <iostream>
 #include <cmath>
 #include "BattleEmulator.h"
+#include "DamageSources.h"
 #include "lcg.h"
 #include "Player.h"
 #include "camera.h"
@@ -371,21 +372,7 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
             if (counter == 0) {
                 (*position)++;
             }
-            if (mode != -1 && mode != -2) {
-                int need = eActions[exCounter1++];
-                if (need == -1) {
-                    startTurn = counterJ - 1;
-                    // 2手目の予定を照合する時点では、1手目のダメージはまだ未反映。
-                    if (mode == CHECK_DEFEAT && counter == 1) break;
-                    return true;
-                }
-                auto & ac = enemyAction[counter];
-                if (need == CLAW_SLASH && (ac == CLAW_SLASH_A2 || ac == CLAW_SLASH_B1 || ac == CLAW_SLASH)) {
-
-                }else if (need != ac) {
-                    return false;
-                }
-            }
+            // 2手目の予定を照合する時点では、1手目のダメージはまだ未反映。
             counter++;
         }
 
@@ -452,7 +439,6 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
             int basedamage = 0;
             if ((t == 0 && !player0_has_initiative) || (t == 1 && player0_has_initiative)) {
                 for (int i = 0; i < 2; ++i) {
-                    if (i == counter) return damages[exCounter] == -1;
                     int c = enemyAction[i];
                     DEBUG_TRACE(std::cout << "TRACE boundary start FUN_02158dfc position=" << *position << '\n');
                     //--------start_FUN_02158dfc-------
@@ -468,6 +454,15 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                     //--------end_FUN_02158dfc-------
                     DEBUG_TRACE(std::cout << "TRACE boundary end FUN_02158dfc position=" << *position << '\n');
                     DEBUG_TRACE(std::cout << "TRACE boundary start FUN_021ebd9c_ct position=" << *position << '\n');
+                    const int observedId = (c == CLAW_SLASH_A2 || c == CLAW_SLASH_B1) ? CLAW_SLASH : c;
+                    if (mode != -1 && mode != -2) {
+                        const int need = eActions[exCounter1++];
+                        if (need == -1) {
+                            startTurn = counterJ - 1;
+                            return damages[exCounter] == -1;
+                        }
+                        if (need != c && need != observedId) return false;
+                    }
                     basedamage = callAttackFun(c, position, players, 1, 0, NowState);
                     DEBUG_TRACE(std::cout << "TRACE boundary end FUN_021ebd9c_ct position=" << *position << '\n');
 
@@ -509,9 +504,9 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                         ) {
                             if (damages[exCounter] == -1) {
                                 startTurn = counterJ - 1;
-                                return true;
+                                return eActions[exCounter1] == -1;
                             }
-                            if (damages[exCounter++] != basedamage) {
+                            if (!damage_source::matches(damages[exCounter++], basedamage, observedId, true)) {
                                 return false;
                             }
                         }
@@ -641,10 +636,9 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                             if (action == MULTITHRUST || action == ATTACK_ALLY || action == MERCURIAL_THRUST) {
                                 if (damages[exCounter] == -1) {
                                     startTurn = counterJ - 1;
-                                    return true;
+                                    return eActions[exCounter1] == -1;
                                 }
-                                //int need = ;
-                                if (damages[exCounter++] != basedamage) {
+                                if (!damage_source::matches(damages[exCounter++], basedamage, action, false)) {
                                     return false;
                                 }
                             }
@@ -766,7 +760,7 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
 #endif
 
         if (!Player::isPlayerAlive(players[0]) || !Player::isPlayerAlive(players[1])) {
-            if (mode == -1 || mode == -2 || damages[exCounter] != -1) return false;
+            if (mode == -1 || mode == -2 || damages[exCounter] != -1 || eActions[exCounter1] != -1) return false;
             startTurn = counterJ - 1;
             return true;
         }
@@ -775,7 +769,7 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
     }
     if (mode != -1 && mode != -2) {
         startTurn = RunCount - 2;
-        return true;
+        return damages[exCounter] == -1 && eActions[exCounter1] == -1;
     } else {
         return false;
     }
