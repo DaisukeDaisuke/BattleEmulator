@@ -68,7 +68,9 @@ bool match(const Node& node, std::span<const Input> observations, uint64_t& turn
     auto s = node.battle;
     auto t = BE::prepare(s, in.command, false, in.off);
     ++turns;
-    if (!in.matches(t, s)) return false;
+    // Every observed turn supplies a hero action. A faster enemy may end
+    // the battle before it; failed party escape already has its own event.
+    if (t.player.action == BE::NONE || !in.matches(t, s)) return false;
     if (observations.size() == 1) return true;
     if (s.finished()) return false;
     return expand(node, s, t, in, nullptr, [&](const Node& child, Input) {
