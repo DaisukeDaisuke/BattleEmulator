@@ -6,6 +6,7 @@
 #include <iostream>
 #include <cmath>
 #include "BattleEmulator.h"
+#include "DamageSources.h"
 
 #include <cassert>
 
@@ -493,7 +494,7 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                         const int & need = eActions[exCounter1++];
                         if (need == -1) {
                             startTurn = counterJ - 1;
-                            return true;
+                            return damages[exCounter] == -1;
                         }
                         if (need != counter) {
                             return false;
@@ -556,13 +557,13 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                         ) {
                             if (damages[exCounter] == -1) {
                                 startTurn = counterJ - 1;
-                                return true;
+                                return eActions[exCounter1] == -1;
                             }
                             //                            int need = damages[exCounter++] - basedamage;
                             //                            if (std::abs(need) == 0) {
                             //                                return false;
                             //                            }
-                            if (damages[exCounter++] != basedamage) {
+                            if (!damage_source::matches(damages[exCounter++], basedamage, c, true)) {
                                 return false;
                             }
                         }
@@ -681,10 +682,9 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                             if (action == MULTITHRUST || action == ATTACK_ALLY || action == MERCURIAL_THRUST) {
                                 if (damages[exCounter] == -1) {
                                     startTurn = counterJ - 1;
-                                    return true;
+                                    return eActions[exCounter1] == -1;
                                 }
-                                //int need = ;
-                                if (damages[exCounter++] != basedamage) {
+                                if (!damage_source::matches(damages[exCounter++], basedamage, action, false)) {
                                     return false;
                                 }
                             }
@@ -781,7 +781,7 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
         camera::Main(position, actions, NowState, player0_has_initiative, TiggerSkyAttack);
 
         if (!Player::isPlayerAlive(players[0]) || !Player::isPlayerAlive(players[1])) {
-            if (mode == -1 || mode == -2 || damages[exCounter] != -1) return false;
+            if (mode == -1 || mode == -2 || damages[exCounter] != -1 || eActions[exCounter1] != -1) return false;
             startTurn = counterJ - 1;
             return true;
         }
@@ -790,7 +790,7 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
     }
     if (mode != -1 && mode != -2) {
         startTurn = RunCount - 2;
-        return true;
+        return damages[exCounter] == -1 && eActions[exCounter1] == -1;
     } else {
         return false;
     }
