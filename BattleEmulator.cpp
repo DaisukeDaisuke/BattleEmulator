@@ -6,6 +6,7 @@
 #include <iostream>
 #include <cmath>
 #include "BattleEmulator.h"
+#include "DamageSources.h"
 #include "lcg.h"
 #include "Player.h"
 #include "camera.h"
@@ -412,19 +413,7 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
             if (counter == 0) {
                 (*position)++;
             }
-            if (mode != -1 && mode != -2) {
-                int need = eActions[exCounter1++];
-                if (need == -1) {
-                    startTurn = counterJ - 1;
-                    // 2手目の予定を照合する時点では、1手目のダメージはまだ未反映。
-                    if (mode == CHECK_DEFEAT && counter == 1) break;
-                    return true;
-                }
-                auto & ac = enemyAction[counter];
-                if (need != ac) {
-                    return false;
-                }
-            }
+            // 2手目の予定を照合する時点では、1手目のダメージはまだ未反映。
             counter++;
         }
 
@@ -474,8 +463,15 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
             int basedamage = 0;
             if ((t == 0 && !player0_has_initiative) || (t == 1 && player0_has_initiative)) {
                 for (int i = 0; i < 2; ++i) {
-                    if (i == counter) return damages[exCounter] == -1;
                     int c = enemyAction[i];
+                    if (mode != -1 && mode != -2) {
+                        const int need = eActions[exCounter1++];
+                        if (need == -1) {
+                            startTurn = counterJ - 1;
+                            return damages[exCounter] == -1;
+                        }
+                        if (need != c) return false;
+                    }
                     //--------start_FUN_02158dfc-------
                     (*position)++;//0x02159b10
                     //--------end_FUN_02158dfc-------
@@ -517,9 +513,9 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                         ) {
                             if (damages[exCounter] == -1) {
                                 startTurn = counterJ - 1;
-                                return true;
+                                return eActions[exCounter1] == -1;
                             }
-                            if (damages[exCounter++] != basedamage) {
+                            if (!damage_source::matches(damages[exCounter++], basedamage, c, true)) {
                                 return false;
                             }
                         }
@@ -667,10 +663,9 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                             if (action == MULTITHRUST || action == ATTACK_ALLY || action == MERCURIAL_THRUST) {
                                 if (damages[exCounter] == -1) {
                                     startTurn = counterJ - 1;
-                                    return true;
+                                    return eActions[exCounter1] == -1;
                                 }
-                                //int need = ;
-                                if (damages[exCounter++] != basedamage) {
+                                if (!damage_source::matches(damages[exCounter++], basedamage, action, false)) {
                                     return false;
                                 }
                             }
@@ -787,7 +782,7 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
 #endif
 
         if (!Player::isPlayerAlive(players[0]) || !Player::isPlayerAlive(players[1])) {
-            if (mode == -1 || mode == -2 || damages[exCounter] != -1) return false;
+            if (mode == -1 || mode == -2 || damages[exCounter] != -1 || eActions[exCounter1] != -1) return false;
             startTurn = counterJ - 1;
             return true;
         }
@@ -796,7 +791,7 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
     }
     if (mode != -1 && mode != -2) {
         startTurn = RunCount - 2;
-        return true;
+        return damages[exCounter] == -1 && eActions[exCounter1] == -1;
     } else {
         return false;
     }
