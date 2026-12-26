@@ -8,6 +8,7 @@
 
 #include "lcg.h"
 #include "BattleEmulator.h"
+#include "DamageSources.h"
 #include "debug.h"
 #include "ActionOptimizer.h"
 #include "Erugiosu1Search.h"
@@ -734,6 +735,7 @@ void mainLoop(const Player copiedPlayers[2]){
 			parseActions(eActionsStr, eActions);
 			parseActions(aActionsStr, aActions);
 			parseActions(damagesStr, damages);
+			if (!damage_source::read(ss, damages)) { std::cerr << "Invalid damage sources\n"; continue; }
 
 			auto seed = BruteForceRequest(copiedPlayers, hours, minutes, seconds, turns, eActions, aActions, damages);
 			if(foundSeeds == 1){
@@ -848,6 +850,10 @@ namespace {
     	parseActions(eActionsStr, eActions5);
     	parseActions(aActionsStr, aActions5);
     	parseActions(damagesStr, damages5);
+        if (!damage_source::read(ss2, damages5)) {
+            wasmLastError = "Expected one source ID per damage";
+            return false;
+        }
 
         return true;
     }
