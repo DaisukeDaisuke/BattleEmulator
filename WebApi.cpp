@@ -140,6 +140,9 @@ EMSCRIPTEN_KEEPALIVE int wasm_prepare_input(const char* text) {
 EMSCRIPTEN_KEEPALIVE const char* wasm_get_last_error() { return error.c_str(); }
 EMSCRIPTEN_KEEPALIVE uint64_t wasm_get_turn_processed() { return turns; }
 EMSCRIPTEN_KEEPALIVE int wasm_get_found_seeds() { return found; }
+// match() succeeds only on the final turn, with one hero command per observation.
+EMSCRIPTEN_KEEPALIVE int wasm_get_found_turn() { return found == 1 ? static_cast<int>(prefix.size()) : 0; }
+EMSCRIPTEN_KEEPALIVE int wasm_get_input_turns(int) { return static_cast<int>(prefix.size()); }
 EMSCRIPTEN_KEEPALIVE uint64_t wasm_bruteforce_range(int index, uint64_t start, uint64_t end) {
     error.clear(); turns = 0; found = 0;
     try {
