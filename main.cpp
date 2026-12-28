@@ -121,6 +121,7 @@ namespace {
                 ehp2, amp2;
         auto counter = 0;
         const char *equipmentChange = "";
+        bool commandLocked = false;
         // データのループ
         for (int i = 0; i < result.position; ++i) {
             auto action = result.actions[i] & 0x3ff;
@@ -185,6 +186,8 @@ namespace {
                 }
                 // ターンの初期化
                 currentTurn = turn;
+                // 今ターンの敵先行で受けた麻痺・休みと、前ターンからの継続を区別する。
+                commandLocked = i > 0 && (result.Paralysis1[i - 1] >= 0 || result.Inactive1[i - 1]);
                 equipmentChange = "";
                 if (result.actions[i] & BattleEmulator::ACTION_EQUIPMENT_CHANGED)
                     equipmentChange = (result.actions[i] & BattleEmulator::ACTION_BARE_HANDS) ? "sude" : "on";
@@ -222,8 +225,11 @@ namespace {
                 sp = specialAction;
 
                 if (eAction[0] != "magic Burst" && eAction[1] != "magic Burst") {
-                    //動けない場合、テーブルにアクションを表示しない
-                    if ((action == BattleEmulator::INACTIVE_ALLY || action == BattleEmulator::PARALYSIS || action == BattleEmulator::CURE_SLEEPING || action == BattleEmulator::CURE_PARALYSIS)) {
+                    if (action == BattleEmulator::INACTIVE_ALLY || action == BattleEmulator::PARALYSIS) {
+                        const bool selectedDefence = !commandLocked && !initiative &&
+                            (special & 0x3ff) == BattleEmulator::DEFENCE;
+                        sp = selectedDefence ? "!def" : "---------------";
+                    } else if (action == BattleEmulator::CURE_SLEEPING || action == BattleEmulator::CURE_PARALYSIS) {
                         sp = "---------------";
                     }
                 }

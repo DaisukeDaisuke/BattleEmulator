@@ -491,6 +491,9 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                     skipTurn = false;
                 }
                 if (!skipTurn) {
+                    if (players[0].paralysis || players[0].inactive) {
+                        players[0].defence = 1.0;
+                    }
                     //--------start_FUN_02158dfc-------
                     if (!players[0].paralysis) {
                         (*position) += 1;
