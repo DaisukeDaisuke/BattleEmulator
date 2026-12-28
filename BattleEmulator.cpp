@@ -1112,8 +1112,7 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                         // 逃げるを選択済みでも、敵先行で付いた状態異常とその回復判定を優先する。
                         const bool disabled = players[0].paralysis || players[0].sleeping ||
                                               players[0].inactive || players[0].confused;
-                        const bool skipTurn = !disabled && (action == FLEE_ALLY ||
-                            (action == SLEEPING && !player0_has_initiative));
+                        const bool skipTurn = !disabled && (action == FLEE_ALLY || action == SLEEPING);
                         if (disabled || skipTurn) players[0].defence = 1.0;
 
                         if (!skipTurn) {
