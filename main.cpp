@@ -27,6 +27,7 @@
 #endif
 
 int startturn = -1;
+static int foundTurn = 0;
 
 const Player copiedPlayers[2] = {
 	// 主人公（ぬしさま2.dst）
@@ -568,6 +569,7 @@ void BruteForceMainLoop(const Player copiedPlayers[2], uint64_t start, uint64_t 
 			FoundSeed = seed;
 			foundSeeds++;
 			startturn = BattleEmulator::getStartTurn();
+			foundTurn = BattleEmulator::observedTurn;
 		}
 	}
 }
@@ -847,6 +849,16 @@ EMSCRIPTEN_KEEPALIVE uint64_t wasm_bruteforce_range(int resultIndex, uint64_t st
 
 EMSCRIPTEN_KEEPALIVE uint64_t wasm_get_turn_processed() {
     return wasmLastTurnProcessed;
+}
+
+EMSCRIPTEN_KEEPALIVE int wasm_get_found_turn() {
+    return foundSeeds == 1 ? foundTurn : 0;
+}
+
+EMSCRIPTEN_KEEPALIVE int wasm_get_input_turns(int) {
+    int turns = 0;
+    while (turns < MAX && aActions5[turns] != -1) ++turns;
+    return turns;
 }
 
 EMSCRIPTEN_KEEPALIVE int wasm_get_found_seeds() {
