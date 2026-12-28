@@ -89,7 +89,7 @@ self.onmessage = async (event) => {
       let seedResult = 0n;
       let turns = 0n;
       let found = 0;
-      for (const entry of modules) entry.matched = false;
+      for (const entry of modules) entry.match = null;
       for (const [start, end] of seedWindows ?? [[BigInt(startSeed), BigInt(endSeed)]]) {
         const seeds = modules.length > 1 ? new Set() : null;
         for (const entry of modules) {
@@ -99,7 +99,11 @@ self.onmessage = async (event) => {
           turns += BigInt(Module._wasm_get_turn_processed());
           const count = Module._wasm_get_found_seeds();
           if (hit) {
-            entry.matched = true;
+            // The next phase window resets WASM's match, even on a miss.
+            entry.match = {
+              foundTurn: Module._wasm_get_found_turn?.() ?? 0,
+              inputTurns: Module._wasm_get_input_turns?.(resultIndex || 0) ?? 0
+            };
             seedResult = hit;
           }
           if (seeds && hit) seeds.add(hit);
@@ -123,6 +127,7 @@ self.onmessage = async (event) => {
         type: "bruteforce-done",
         seed: found === 1 && seedResult ? seedResult.toString() : "",
         found,
+        matches: found === 1 ? modules.map(entry => entry.match).filter(Boolean) : [],
         turns: turns.toString(),
         elapsedMs
       });
@@ -133,8 +138,9 @@ self.onmessage = async (event) => {
       const startTime = performance.now();
       let turns = 0n;
       const outputs = [];
-      for (const {Module, matched, label} of modules) {
-        if (modules.length > 1 && !matched) continue;
+      for (const {Module, match, label} of modules) {
+        if (modules.length > 1 && !match) continue;
+        if (match && match.foundTurn > match.inputTurns) continue;
         const dump = flag => Module.UTF8ToString(Module._wasm_search_dump(
             resultIndex || 0, BigInt(seed), numThreads || 1, flag));
         let text = dump(dropbug ? 1 : 0);

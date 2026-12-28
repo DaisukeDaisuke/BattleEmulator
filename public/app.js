@@ -1735,6 +1735,7 @@ async function scanSeedRanges(clients, ranges, moduleKey, phase) {
     let totalFound = 0;
     let foundSeed = "";
     let foundIndex = -1;
+    let matches = [];
     let bestSpeed = 0n;
     let candidates = 0n;
     await Promise.all(clients.map(async (client, index) => {
@@ -1756,6 +1757,7 @@ async function scanSeedRanges(clients, ranges, moduleKey, phase) {
         if (result.seed) {
             foundSeed = result.seed;
             foundIndex = index;
+            matches = result.matches ?? [];
         }
         const turns = BigInt(result.turns);
         const elapsedMs = BigInt(result.elapsedMs || 1);
@@ -1764,7 +1766,7 @@ async function scanSeedRanges(clients, ranges, moduleKey, phase) {
         appendLog(`worker ${index + 1} turns=${turns} elapsed=${elapsedMs}ms speed=${speed} (m turns/s)`);
     }));
     if (phase) appendLog(`phase: ${candidates} seeds checked, ${totalFound} matched`);
-    return {totalFound, foundSeed, foundIndex, bestSpeed};
+    return {totalFound, foundSeed, foundIndex, bestSpeed, matches};
 }
 
 window.resetVisionSearch = ({clearActions = false} = {}) => {
@@ -1948,6 +1950,14 @@ async function runSearch({rawInput = ui.actionInput.value, seedOnly = false} = {
         if (battle?.tableSeed === foundSeed) return;
         const seed = BigInt(foundSeed);
         state.phaseBase = {seed, timeUnits: preciseTimeUnits, referenceSeed};
+        for (const {foundTurn, inputTurns} of scan.matches) {
+            appendLog(`foundTurn=${foundTurn} inputTurns=${inputTurns}`);
+        }
+        if (scan.matches.length && scan.matches.every(m => m.foundTurn > m.inputTurns)) {
+            if (battle) battle.tableSeed = null;
+            ui.dumpOutput.value = state.lang === "ja" ? "味方の行動確定待ち" : "Waiting for the hero's action";
+            seedOnly = true;
+        }
         // Keep the seed label paired with the displayed table until its replacement is ready.
         const replacingTable = Boolean(battle?.tableSeed) && !seedOnly;
         if (!replacingTable) setSeedValues(foundSeed, parsed, preciseTimeUnits);
