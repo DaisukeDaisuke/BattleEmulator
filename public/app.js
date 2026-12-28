@@ -1166,7 +1166,8 @@ function handleWindowShortcut(event) {
             focusShortcutTarget(target);
             return;
         }
-        ui[target].click();
+        if (target === "runButton") handleSearchRequest(event);
+        else ui[target].click();
         return;
     }
 }
@@ -1803,13 +1804,13 @@ function visionSearchComplete(branch, output) {
     return /^turn\b[^\n]*\baAct\b/m.test(output);
 }
 
-async function runSearch({rawInput = ui.actionInput.value, seedOnly = false} = {}) {
+async function runSearch({rawInput = ui.actionInput.value, seedOnly = false, manual = false} = {}) {
     if (!state.active) {
         return;
     }
     if (state.running) {
         // Keep only the latest request, without including the next half-typed action.
-        state.pendingSearch = {rawInput, seedOnly};
+        state.pendingSearch = {rawInput, seedOnly, manual};
         return;
     }
 
@@ -1947,7 +1948,7 @@ async function runSearch({rawInput = ui.actionInput.value, seedOnly = false} = {
 
         const matchType = !phase ? "full" : referenceSeed === null ? "fixed" : "relative";
         setSeedState(phase ? `memoMatch_${matchType}` : "found", totalFound);
-        if (battle?.tableSeed === foundSeed) return;
+        if (!manual && battle?.tableSeed === foundSeed) return;
         const seed = BigInt(foundSeed);
         state.phaseBase = {seed, timeUnits: preciseTimeUnits, referenceSeed};
         for (const {foundTurn, inputTurns} of scan.matches) {
@@ -2120,16 +2121,18 @@ ui.phaseFallback.addEventListener("change", () => {
     localStorage.setItem(PHASE_FALLBACK_STORAGE_KEY, ui.phaseFallback.checked ? "1" : "0");
 });
 
-ui.runButton.addEventListener("click", () => {
+function handleSearchRequest(event) {
     focusActionInputAtTop();
-    runSearch();
-});
+    // OCR uses runButton.click(); only user input should refresh a completed table.
+    runSearch({manual: event.isTrusted});
+}
+
+ui.runButton.addEventListener("click", handleSearchRequest);
 
 ui.actionInput.addEventListener("keydown", (event) => {
     if (event.key === "Enter" && !event.shiftKey) {
         event.preventDefault();
-        focusActionInputAtTop();
-        runSearch();
+        handleSearchRequest(event);
     }
 });
 
