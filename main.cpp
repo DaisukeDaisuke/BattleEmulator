@@ -649,7 +649,7 @@ namespace {
                 std::cout << seed << std::endl;
                 FoundSeed = seed;
                 foundSeeds++;
-                foundTurn = turns;
+                foundTurn = BattleEmulator::observedTurn;
             }
         }
     }
@@ -1175,6 +1175,14 @@ EMSCRIPTEN_KEEPALIVE uint64_t wasm_bruteforce_range(int resultIndex, uint64_t st
 
 EMSCRIPTEN_KEEPALIVE uint64_t wasm_get_turn_processed() {
     return wasmLastTurnProcessed;
+}
+
+EMSCRIPTEN_KEEPALIVE int wasm_get_found_turn() {
+    return foundSeeds == 1 ? foundTurn : 0;
+}
+
+EMSCRIPTEN_KEEPALIVE int wasm_get_input_turns(int index) {
+    return index >= 0 && index < static_cast<int>(wasmResults.size()) ? wasmResults[index].AactionsCounter : 0;
 }
 
 EMSCRIPTEN_KEEPALIVE int wasm_get_found_seeds() {
