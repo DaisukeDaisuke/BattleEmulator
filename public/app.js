@@ -1919,9 +1919,10 @@ async function runSearch({rawInput = ui.actionInput.value, seedOnly = false, man
 
         const scanStart = performance.now();
         let scan = await scanSeedRanges(clients, ranges, moduleUrl, phase);
-        if (scan.totalFound === 0) {
+        const initialMiss = scan.totalFound === 0;
+        const hadPhaseTable = Boolean(phase && battle?.tableSeed);
+        if (initialMiss) {
             if (signal.aborted || (battle && battle !== state.visionSearch)) return;
-            const hadPhaseTable = Boolean(phase && battle?.tableSeed);
             if (phase && fallback) {
                 appendLog("phase miss: retrying full range");
                 phase = null;
@@ -1931,15 +1932,17 @@ async function runSearch({rawInput = ui.actionInput.value, seedOnly = false, man
                 const wider = computeSeedRange(preciseTimeUnits, offsetSeconds, searchRangeSeconds + 1, clients.length);
                 scan = await scanSeedRanges(clients, wider, moduleUrl, phase);
             }
-            if (signal.aborted || (battle && battle !== state.visionSearch)) return;
-            // A missed equipment change can leave both scans empty. A retry hit invalidates the old table.
-            if (!hadPhaseTable || scan.totalFound > 0) {
-                clearOutputs();
-                if (battle) battle.tableSeed = null;
-            }
         }
-        if (battle && battle !== state.visionSearch) return;
+        if (signal.aborted || (battle && battle !== state.visionSearch)) return;
         const {totalFound, foundSeed, foundIndex, bestSpeed} = scan;
+        const waitingForAction = scan.matches.length > 0 && scan.matches.every(m => m.foundTurn > m.inputTurns);
+        // An enemy-first observation can confirm the same seed before the hero acts.
+        // Don't discard the command the player still needs to enter.
+        const pendingSameSeed = !manual && totalFound === 1 && battle?.tableSeed === foundSeed && waitingForAction;
+        if (initialMiss && !(hadPhaseTable && (totalFound === 0 || pendingSameSeed))) {
+            clearOutputs();
+            if (battle) battle.tableSeed = null;
+        }
         ui.seedElapsed.textContent = `${Math.max(1, Math.round(performance.now() - scanStart))} ms`;
         if (bestSpeed) ui.seedSpeed.textContent = `${bestSpeed} (m turns/s)`;
         if (!foundSeed || totalFound !== 1) {
@@ -1959,7 +1962,7 @@ async function runSearch({rawInput = ui.actionInput.value, seedOnly = false, man
         for (const {foundTurn, inputTurns} of scan.matches) {
             appendLog(`foundTurn=${foundTurn} inputTurns=${inputTurns}`);
         }
-        if (scan.matches.length && scan.matches.every(m => m.foundTurn > m.inputTurns)) {
+        if (waitingForAction) {
             if (battle) battle.tableSeed = null;
             ui.dumpOutput.value = state.lang === "ja" ? "味方の行動確定待ち" : "Waiting for the hero's action";
             seedOnly = true;
