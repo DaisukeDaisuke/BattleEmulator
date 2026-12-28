@@ -434,11 +434,9 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                         startTurn = counterJ;
                         return true;
                     }
-                    // 旧入力ではぱふぱふを省略できる。明示された場合だけ観測を消費する。
-                    if (c == PUFF_PUFF) {
-                        if (damages[exCounter] == OBSERVED_PUFF_PUFF) ++exCounter;
-                    } else if (c != INACTIVE_ENEMY &&
-                               !damage_source::matches(damages[exCounter++], basedamage, c, true)) {
+                    // ぱふぱふは数値なし。ミスの0は行動IDとともに照合する。
+                    if (c != PUFF_PUFF && c != INACTIVE_ENEMY &&
+                        !damage_source::matches(damages[exCounter++], basedamage, c, true)) {
                         return false;
                     }
                     if (damages[exCounter] == -1) {
@@ -586,12 +584,14 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                                 if (!damage_source::matches(damages[exCounter++], basedamage, action, false)) {
                                     return false;
                                 }
-                            } else if (action == INACTIVE_ALLY && damages[exCounter] == OBSERVED_INACTIVE) {
-                                ++exCounter;
-                            }
-                            if (damages[exCounter] == -1) {
-                                startTurn = counterJ;
-                                return true;
+                                if (damages[exCounter] == -1) {
+                                    startTurn = counterJ;
+                                    return true;
+                                }
+                            }else if (action == INACTIVE_ALLY) {
+                                if (damages[exCounter] == -4) {
+                                    exCounter++;
+                                }
                             }
                         }
                     }
