@@ -726,6 +726,9 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
         RunCount++;
     }
     for (int counterJ = startPos; counterJ < RunCount; ++counterJ) {
+        // The cursor belongs to this camera branch, not the last branch visited.
+        if (observationCursor && mode != -1 && mode != -2 &&
+            (eActions[exCounter1] != -1 || damages[exCounter] != -1)) observationCursor->observedTurn = counterJ;
         const int cameraGene = heroActionOverride > 0 ? heroActionOverride
             : (Gene != nullptr && counterJ <= 350 ? Gene[counterJ - 1] : -1);
         camera::SetBranchChoice(HeroCameraActor(cameraGene), HeroCameraParam5(cameraGene));

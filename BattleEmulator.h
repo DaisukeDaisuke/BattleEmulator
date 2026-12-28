@@ -202,6 +202,7 @@ public:
         int actionIndex = 0;
         int damageIndex = 0;
         bool matched = false;
+        int observedTurn = 0;
     };
 
     // Single-turn continuation at the existing Main -> camera::Main boundary.

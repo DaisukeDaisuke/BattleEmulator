@@ -24,6 +24,7 @@
 
 
 int startturn = -1;
+static int foundTurn = 0;
 
 #if defined(gerunikku)
 
@@ -644,6 +645,7 @@ private:
                 const int command = gene[turn];
                 if (prepared.observation.matched ||
                     (enemyActions[prepared.observation.actionIndex] == -1 && damages[prepared.observation.damageIndex] == -1)) {
+                    if (!checkSurvival) foundTurn = prepared.observation.observedTurn;
                     if (Player::isPlayerAlive(prepared.battle.players[0])) return Match::Alive;
                     // Seed lookup accepts any match. For defeat, first rule out
                     // every surviving camera history with the same observations.
@@ -1052,6 +1054,16 @@ EMSCRIPTEN_KEEPALIVE uint64_t wasm_bruteforce_range(int resultIndex, uint64_t st
 
 EMSCRIPTEN_KEEPALIVE uint64_t wasm_get_turn_processed() {
     return wasmLastTurnProcessed;
+}
+
+EMSCRIPTEN_KEEPALIVE int wasm_get_found_turn() {
+    return foundSeeds == 1 ? foundTurn : 0;
+}
+
+EMSCRIPTEN_KEEPALIVE int wasm_get_input_turns(int) {
+    int turns = 0;
+    while (turns < MAX && aActions5[turns] != -1) ++turns;
+    return turns;
 }
 
 EMSCRIPTEN_KEEPALIVE int wasm_get_found_seeds() {
