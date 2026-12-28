@@ -131,6 +131,8 @@
                         error: "Error",
                         phaseMode: "Phase filter",
                         phaseFallback: "Retry full range on zero matches",
+                        advancedPhase: "Advanced filtering from the second battle",
+                        memoMatch_advanced: "Advanced estimate",
                         phaseRunning: "Checking phase bands",
                         memoMatch: "Match",
                         memoMatch_fixed: "Fixed estimate",
@@ -303,6 +305,8 @@
                         error: "エラー",
                         phaseMode: "位相絞り込み",
                         phaseFallback: "0件のとき全範囲で再検索",
+                        advancedPhase: "2戦目以降高度絞り込み",
+                        memoMatch_advanced: "高度推定",
                         phaseRunning: "位相帯を検索中",
                         memoMatch: "判定",
                         memoMatch_fixed: "固定推定",
@@ -414,6 +418,11 @@
                     <input id="phaseFallback" type="checkbox" disabled />
                     <span class="toggle-ui"></span>
                     <span data-i18n="phaseFallback">Retry full range on zero matches</span>
+                </label>
+                <label class="toggle">
+                    <input id="advancedPhase" type="checkbox" checked />
+                    <span class="toggle-ui"></span>
+                    <span data-i18n="advancedPhase">Advanced filtering from the second battle</span>
                 </label>
                 <div class="bgm-capture">
                     <div class="field-row">

@@ -31,6 +31,19 @@ function loadModuleFromSource(jsText, key) {
   return entry.ready;
 }
 
+// Odd-width [start, end) windows, one per predicted frame. Probe equal
+// distances together so a tie never depends on the frame or module order.
+function* nearestSeeds(windows) {
+  const radius = (windows[0][1] - windows[0][0]) / 2n;
+  for (let distance = 0n; distance <= radius; distance++) {
+    for (const [start] of windows) {
+      const center = start + radius;
+      yield [center - distance, center - distance + 1n, distance];
+      if (distance) yield [center + distance, center + distance + 1n, distance];
+    }
+  }
+}
+
 self.onmessage = async (event) => {
   const {
     id,
@@ -42,6 +55,7 @@ self.onmessage = async (event) => {
     startSeed,
     endSeed,
     seedWindows,
+    nearest,
     seed,
     numThreads,
     dropbug
@@ -90,7 +104,12 @@ self.onmessage = async (event) => {
       let turns = 0n;
       let found = 0;
       for (const entry of modules) entry.match = null;
-      for (const [start, end] of seedWindows ?? [[BigInt(startSeed), BigInt(endSeed)]]) {
+      const windows = seedWindows ?? [[BigInt(startSeed), BigInt(endSeed)]];
+      const probes = nearest && windows.length ? nearestSeeds(windows) : windows;
+      let bestDistance;
+      for (const [start, end, distance] of probes) {
+        if (nearest && found && distance !== bestDistance) break;
+        bestDistance = distance;
         const seeds = modules.length > 1 ? new Set() : null;
         for (const entry of modules) {
           const {Module} = entry;
@@ -127,6 +146,7 @@ self.onmessage = async (event) => {
         type: "bruteforce-done",
         seed: found === 1 && seedResult ? seedResult.toString() : "",
         found,
+        distance: nearest && found ? Number(bestDistance) : undefined,
         matches: found === 1 ? modules.map(entry => entry.match).filter(Boolean) : [],
         turns: turns.toString(),
         elapsedMs

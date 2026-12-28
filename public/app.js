@@ -6,6 +6,7 @@ const ui = {
     searchRangeSeconds: document.getElementById("searchRangeSeconds"),
     phaseMode: document.getElementById("phaseMode"),
     phaseFallback: document.getElementById("phaseFallback"),
+    advancedPhase: document.getElementById("advancedPhase"),
     seedPhase: document.getElementById("seedPhase"),
     threads: document.getElementById("threads"),
     actionInput: document.getElementById("actionInput"),
@@ -46,8 +47,10 @@ const DEFAULT_OFFSET_SECONDS = 0;
 const DEFAULT_SEARCH_RANGE_SECONDS = 0.9;
 const PHASE_MODE_STORAGE_KEY = "dq9BilyoumaPhaseMode";
 const PHASE_FALLBACK_STORAGE_KEY = "dq9BilyoumaPhaseFallback";
+const ADVANCED_PHASE_STORAGE_KEY = "dq9BilyoumaAdvancedPhase";
 // 560190 / 64 = 280095 / 32 ticks per DS display frame. Keep both parities.
 const FRAME_TICKS_32 = 280095n;
+const ADVANCED_RADIUS = 24n;
 const INITIAL_PHASE = {center32: -40n * 32n, radius: 32n};
 const SHORTCUT_STORAGE_KEY = "dq9ButtonShortcutsV3";
 const POINTER_COOLDOWN_MS = 400;
@@ -107,6 +110,7 @@ const state = {
     autoTimerFractionHideHandle: null,
     autoTimerFractionSourceTimeText: "",
     autoTimerCorrectionCount: 0,
+    autoTimerBases: new Map(),
     phaseBase: null,
     shortcutBindings: {},
     shortcutCaptureTarget: "",
@@ -1301,11 +1305,43 @@ function setAutoTimerAnchor(parsed, perfNow) {
 function startManualAutoTimer(perfNow = performance.now()) {
     state.searchWindow = null;
     state.phaseBase = null;
+    state.autoTimerBases.clear();
     setAutoTimerAnchorSeconds(normalizeOffsetSeconds(state.offsetSeconds), perfNow);
+}
+
+// Keep the first identified capture per clock source. Rechecking that same
+// capture can refine its seed; a later estimate must never move the origin.
+function rememberAutoTimerSeed(sample, seed) {
+    if (!sample || sample !== state.autoTimerLastUse || !Number.isFinite(sample.sampledAt)) return;
+    const {fromAudio, sampledAt} = sample;
+    const base = state.autoTimerBases.get(fromAudio);
+    if (!base || base.sampledAt === sampledAt) {
+        state.autoTimerBases.set(fromAudio, {sampledAt, seed});
+    }
 }
 
 window.battleAutoTimer = Object.freeze({
     isRunning: () => state.autoTimerAnchor !== null,
+    // Three [start, end) BigInt windows, or [] to use the normal search.
+    querySeedRanges(input = ui.actionInput.value) {
+        const sample = state.autoTimerLastUse;
+        if (!ui.phaseMode.checked || !ui.advancedPhase.checked || !state.autoTimerAnchor || !sample
+            || extractInputTimeText(input) !== sample.timeText
+            || (getAutoTimerFractionDigits() ?? 0) !== sample.fractionDigits) return [];
+        const base = state.autoTimerBases.get(sample.fromAudio);
+        if (!base || !Number.isFinite(sample.sampledAt) || sample.sampledAt <= base.sampledAt) return [];
+        // Use the monotonic clock at capture, not the re-anchored preview,
+        // the lag-adjusted BGM onset, or the time the search was requested.
+        const deltaUs = BigInt(Math.round((sample.sampledAt - base.sampledAt) * 1000));
+        const clocksPerFrame = FRAME_TICKS_32 * DS_TIMER_PRESCALER / 32n; // 560190
+        const frame = dividePositiveBigIntRounded(deltaUs * DS_TIMER_CLOCK_HZ,
+            MICROSECONDS_PER_SECOND * clocksPerFrame);
+        if (frame <= 1n) return [];
+        return [frame - 1n, frame, frame + 1n].map(k => {
+            const center = base.seed + dividePositiveBigIntRounded(k * FRAME_TICKS_32, 32n);
+            return [center - ADVANCED_RADIUS, center + ADVANCED_RADIUS + 1n];
+        });
+    },
     startFromCapture(captureTime) {
         if (state.autoTimerAnchor || !Number.isFinite(captureTime)
             || captureTime < 0 || captureTime > performance.now()) {
@@ -1320,7 +1356,8 @@ window.battleAutoTimer = Object.freeze({
         if (!state.autoTimerAnchor || !Number.isFinite(onset) || onset < state.autoTimerAnchor.perfNow
             || onset > now || now - onset > 3000 || state.autoTimerLastUse?.perfNow >= onset) return null;
         // OCR may identify the enemy several seconds later. Freeze both clocks now.
-        return {onset, seconds: computeAutoTimerAppliedSeconds(onset), autoTimerInternalSec: computeAutoTimerSeconds(now)};
+        return {onset, sampledAt: now, seconds: computeAutoTimerAppliedSeconds(onset),
+            autoTimerInternalSec: computeAutoTimerSeconds(now)};
     },
     applyAudioFrame(sample, lagMs) {
         const captureTime = sample.onset + lagMs;
@@ -1334,6 +1371,7 @@ window.battleAutoTimer = Object.freeze({
         } else if (last?.perfNow >= Math.min(sample.onset, captureTime)) return null;
         applyAutoTimerToInput(captureTime, sample.seconds + lagMs / 1000);
         state.autoTimerLastUse.audioSample = sample;
+        state.autoTimerLastUse.sampledAt = sample.sampledAt;
         state.autoTimerLastUse.autoTimerInternalSec = sample.autoTimerInternalSec;
         return {time: state.autoTimerLastUse.timeText,
             fraction: formatFractionDigits(state.autoTimerLastUse.fractionDigits)};
@@ -1344,6 +1382,7 @@ function clearAutoTimerAnchor() {
     state.searchWindow = null;
     state.autoTimerAnchor = null;
     state.phaseBase = null;
+    state.autoTimerBases.clear();
     state.autoTimerAppliedPrefix = "";
     state.autoTimerLastUse = null;
     state.autoTimerCorrectionCount = 0;
@@ -1704,6 +1743,7 @@ function applyTheme(theme) {
 function updatePhaseOptions() {
     ui.phaseMode.disabled = state.running;
     ui.phaseFallback.disabled = ui.phaseMode.disabled || !ui.phaseMode.checked;
+    ui.advancedPhase.disabled = ui.phaseFallback.disabled;
 }
 
 function initSettings() {
@@ -1721,6 +1761,7 @@ function initSettings() {
     ui.preloadToggle.checked = state.preload;
     ui.phaseMode.checked = localStorage.getItem(PHASE_MODE_STORAGE_KEY) !== "full";
     ui.phaseFallback.checked = localStorage.getItem(PHASE_FALLBACK_STORAGE_KEY) === "1";
+    ui.advancedPhase.checked = localStorage.getItem(ADVANCED_PHASE_STORAGE_KEY) !== "0";
     updatePhaseOptions();
     state.shortcutBindings = loadShortcutBindings();
     applyLanguage(state.lang);
@@ -1731,7 +1772,7 @@ function initSettings() {
     renderShortcutSettings();
 }
 
-async function scanSeedRanges(clients, ranges, moduleKey, phase) {
+async function scanSeedRanges(clients, ranges, moduleKey, phase, prediction = null) {
     const status = phase ? "phaseRunning" : "running";
     setSeedState(status, 0);
     let totalFound = 0;
@@ -1742,19 +1783,22 @@ async function scanSeedRanges(clients, ranges, moduleKey, phase) {
     let candidates = 0n;
     await Promise.all(clients.map(async (client, index) => {
         const range = ranges[index];
-        const seedWindows = phase ? phaseSeedWindows(range, phase) : undefined;
-        if (seedWindows) {
+        const seedWindows = prediction ?? (phase ? phaseSeedWindows(range, phase) : undefined);
+        if (seedWindows && !prediction) {
             for (const [from, to] of seedWindows) candidates += to - from;
         }
         // prepare has already loaded the module in this worker.
         const result = await client.call("bruteforce", {
-            moduleKey, resultIndex: 0, seedWindows,
+            moduleKey, resultIndex: 0, seedWindows, nearest: Boolean(prediction),
             startSeed: range.start.toString(), endSeed: range.end.toString()
         });
         if (result.type !== "bruteforce-done" || typeof result.found !== "number") {
             throw new Error(result.message || "seed search failed");
         }
         totalFound += result.found;
+        if (prediction && result.found) {
+            appendLog(`advanced: ${result.found} nearest at ${result.distance} ticks`);
+        }
         setSeedState(status, totalFound);
         if (result.seed) {
             foundSeed = result.seed;
@@ -1767,7 +1811,7 @@ async function scanSeedRanges(clients, ranges, moduleKey, phase) {
         if (speed > bestSpeed) bestSpeed = speed;
         appendLog(`worker ${index + 1} turns=${turns} elapsed=${elapsedMs}ms speed=${speed} (m turns/s)`);
     }));
-    if (phase) appendLog(`phase: ${candidates} seeds checked, ${totalFound} matched`);
+    if (phase && !prediction) appendLog(`phase: ${candidates} seeds checked, ${totalFound} matched`);
     return {totalFound, foundSeed, foundIndex, bestSpeed, matches};
 }
 
@@ -1847,6 +1891,7 @@ async function runSearch({rawInput = ui.actionInput.value, seedOnly = false, man
     if (ui.phaseMode.checked) {
         phase = referenceSeed === null ? INITIAL_PHASE : {center32: seedPhase32(referenceSeed), radius: 24n};
     }
+    const prediction = timerSample ? window.battleAutoTimer.querySeedRanges(input) : [];
     const fallback = ui.phaseFallback.checked;
     // Manual and OCR actions share one window for the same boss and capture.
     if (state.searchWindow?.timeUnits !== preciseTimeUnits) {
@@ -1875,11 +1920,6 @@ async function runSearch({rawInput = ui.actionInput.value, seedOnly = false, man
     updatePhaseOptions();
     updateAutoTimerButtons();
     setSeedState(phase ? "phaseRunning" : "running", 0);
-    appendLog(`range ${ranges[0].start} -> ${ranges.at(-1).end} using ${ranges.length} workers`);
-    if (phase) {
-        const source = referenceSeed === null ? "" : ` from seed ${referenceSeed}`;
-        appendLog(`phase: ${Number(phase.center32) / 32} ±${phase.radius} ticks${source}`);
-    }
     const inputActions = parsed.actions.join(" ");
 
     const moduleUrl = new URL(state.active.module, window.location.href).toString();
@@ -1899,32 +1939,49 @@ async function runSearch({rawInput = ui.actionInput.value, seedOnly = false, man
         const payload = payloads[0];
         await ensureWorkerScript(signal);
         signal.throwIfAborted();
-        for (let i = 0; i < ranges.length; i++) clients.push(createWorkerClient("worker.js"));
-
-        const prepResults = await Promise.all(
-            clients.flatMap(client => urls.map((moduleKey, i) =>
-                client.call("prepare", {
-                    moduleKey,
-                    moduleSource: payloads[i].jsText,
-                    input: inputActions
-                })
-            ))
-        );
-
-
-        const count = prepResults[0].count || 0;
-        const failed = prepResults.find(result => !result.count || result.count !== count);
-        if (failed) {
-            appendLog(failed.message || failed.error || "input parse failed");
-            setSeedState("error");
-            return;
+        // Compare all three frames together, including ties across builds.
+        // Only initialize the remaining WASM instances on a normal scan.
+        let combinationCount;
+        async function prepareWorkers(target) {
+            const first = clients.length;
+            while (clients.length < target) clients.push(createWorkerClient("worker.js"));
+            const results = await Promise.all(clients.slice(first).flatMap(client =>
+                urls.map((moduleKey, i) => client.call("prepare", {
+                    moduleKey, moduleSource: payloads[i].jsText, input: inputActions
+                }))
+            ));
+            combinationCount ??= results[0].count;
+            const failed = results.find(result => !result.count || result.count !== combinationCount);
+            if (failed) {
+                appendLog(failed.message || failed.error || "input parse failed");
+                setSeedState("error");
+                return false;
+            }
+            if (!first && combinationCount > 1) {
+                appendLog(`multiple combinations detected (${combinationCount}), using first`);
+            }
+            return true;
         }
-        if (count > 1) {
-            appendLog(`multiple combinations detected (${count}), using first`);
-        }
+        if (!await prepareWorkers(prediction.length ? 1 : ranges.length)) return;
 
         const scanStart = performance.now();
-        let scan = await scanSeedRanges(clients, ranges, moduleUrl, phase);
+        let scan;
+        if (prediction.length) {
+            appendLog(`advanced: ${prediction.map(([start, end]) => `[${start}, ${end})`).join(" ")}`);
+            scan = await scanSeedRanges(clients, ranges, moduleUrl, phase, prediction);
+            if (signal.aborted || (battle && battle !== state.visionSearch)) return;
+            if (!scan.totalFound) appendLog("advanced miss: retrying normal phase search");
+        }
+        const advanced = Boolean(scan?.totalFound);
+        if (!advanced) {
+            if (clients.length < ranges.length && !await prepareWorkers(ranges.length)) return;
+            appendLog(`range ${ranges[0].start} -> ${ranges.at(-1).end} using ${ranges.length} workers`);
+            if (phase) {
+                const source = referenceSeed === null ? "" : ` from seed ${referenceSeed}`;
+                appendLog(`phase: ${Number(phase.center32) / 32} ±${phase.radius} ticks${source}`);
+            }
+            scan = await scanSeedRanges(clients, ranges, moduleUrl, phase);
+        }
         if (scan.totalFound === 0) {
             if (signal.aborted || (battle && battle !== state.visionSearch)) return;
             if (phase && fallback) {
@@ -1950,12 +2007,14 @@ async function runSearch({rawInput = ui.actionInput.value, seedOnly = false, man
             return;
         }
 
-        const matchType = !phase ? "full" : referenceSeed === null ? "fixed" : "relative";
+        const matchType = advanced ? "advanced"
+            : !phase ? "full" : referenceSeed === null ? "fixed" : "relative";
         setSeedState(phase ? `memoMatch_${matchType}` : "found", totalFound);
         const sameTable = tableSeed === foundSeed;
         if (!manual && battle && sameTable) return;
         const seed = BigInt(foundSeed);
         state.phaseBase = {seed, timeUnits: preciseTimeUnits, referenceSeed};
+        rememberAutoTimerSeed(timerSample, seed);
         for (const {foundTurn, inputTurns} of scan.matches) {
             appendLog(`foundTurn=${foundTurn} inputTurns=${inputTurns}`);
         }
@@ -2077,6 +2136,7 @@ function applyAutoTimerToInput(perfNow = performance.now(), audioSeconds = null)
     state.autoTimerAppliedPrefix = `${commandPrefix}${timeText} `;
     state.autoTimerLastUse = {
         perfNow,
+        sampledAt: perfNow,
         fromAudio,
         inputText: ui.actionInput.value,
         timeText,
@@ -2127,6 +2187,10 @@ ui.phaseMode.addEventListener("change", () => {
 });
 ui.phaseFallback.addEventListener("change", () => {
     localStorage.setItem(PHASE_FALLBACK_STORAGE_KEY, ui.phaseFallback.checked ? "1" : "0");
+});
+
+ui.advancedPhase.addEventListener("change", () => {
+    localStorage.setItem(ADVANCED_PHASE_STORAGE_KEY, ui.advancedPhase.checked ? "1" : "0");
 });
 
 function handleSearchRequest(event) {
