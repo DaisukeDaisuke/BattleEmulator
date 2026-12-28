@@ -129,6 +129,7 @@ public:
 
 	static void processTurn();
 
+	static inline thread_local int observedTurn = 0;
 	static void resetStartTurn();
 	static int getStartTurn();
 
