@@ -640,8 +640,7 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
 				int32_t action = actionTable & ACTION_ID_MASK;
 				// 敵先行で付いた麻痺・眠り・休みは、逃げるより優先して処理する。
 				const bool disabled = players[0].paralysis || players[0].sleeping || players[0].isStunned;
-				const bool skipTurn = !disabled && (action == FLEE_ALLY ||
-					(action == SLEEPING && !player0_has_initiative));
+				const bool skipTurn = !disabled && (action == FLEE_ALLY || action == SLEEPING);
 				if (disabled || skipTurn) players[0].defence = 1.0;
 				if (!skipTurn) {
 					//--------start_FUN_02158dfc-------
