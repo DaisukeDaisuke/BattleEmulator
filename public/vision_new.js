@@ -971,10 +971,18 @@ const VisionNew = (() => {
         const formats = earlyInputs[branch];
         if (!formats) return '';
         const tokens = [], sources = [];
+        let pendingPuff = -1;
         for (const {actionId, damage} of history) {
             const id = actions?.[actionId]?.commandId ?? actionId;
             const format = formats[id];
             if (format == null || actions?.[actionId]?.historyOnly) break;
+            // イシュダルの休みは y だけで表す。次の味方行動までに敵が先行しても p だけを消す。
+            if (branch === 'yo2_lv5_algorithm_v4' && format === 'p') {
+                pendingPuff = tokens.length;
+            } else if (pendingPuff >= 0 && format && (actions?.[actionId]?.ally ?? getBoss({branch}).actions[id].ally)) {
+                if (format === 'y') tokens.splice(pendingPuff, 1);
+                pendingPuff = -1;
+            }
             if (typeof format === 'function') {
                 const token = Number.isInteger(damage) && damage >= 0 ? format(damage) : formats.unread?.[id];
                 if (token == null) break;
