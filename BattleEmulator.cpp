@@ -603,10 +603,9 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                 }
             } else {
                 int32_t action = actionTable & 0xffff;
-                // 敵の行動後に再判定。逃げる・睡眠からの起床より状態異常処理を優先する。
+                // 自行動時の状態を優先。SLEEPING のまま既に起きていれば行動をスキップする。
                 const bool disabled = players[0].paralysis || players[0].sleeping;
-                const bool skipTurn = !disabled && (action == FLEE_ALLY ||
-                    (action == SLEEPING && !player0_has_initiative));
+                const bool skipTurn = !disabled && (action == FLEE_ALLY || action == SLEEPING);
                 if (disabled || skipTurn) players[0].defence = 1.0;
                 if (!skipTurn) {
                     //--------start_FUN_02158dfc-------
