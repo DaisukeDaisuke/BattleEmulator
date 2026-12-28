@@ -16,10 +16,11 @@ public:
 
 	static void
 	add(BattleResult* obj1, int action, int damage, bool isEnemy, int AtkBuffTurn, int BuffTurns, int MagicMirrorTurn, int turn,
-	    bool player0_has_initiative, int ehp, int ahp, uint64_t nowState, int scTurn, int amp){
+	    bool player0_has_initiative, int ehp, int ahp, uint64_t nowState, int scTurn, int amp, int interruptedBy = 0){
 		if(!obj1) return; // ← これが最重要
 		const int pos = obj1->position;
 		obj1->actions[pos] = action;
+		obj1->defenceInterruptedBy[pos] = interruptedBy;
 		obj1->damages[pos] = damage;
 		obj1->isEnemy[pos] = isEnemy;
 		obj1->AtkBuffTurns[pos] = AtkBuffTurn;
@@ -39,6 +40,8 @@ public:
 	int position = 0;
 	int turn = 0;
 	int actions[1000] = {};
+	// 表示専用。起床によるスキップも actions では SLEEPING のまま記録する。
+	int defenceInterruptedBy[1000] = {};
 	int damages[1000] = {};
 	int isEnemy[1000] = {};
 	int AtkBuffTurns[1000] = {};

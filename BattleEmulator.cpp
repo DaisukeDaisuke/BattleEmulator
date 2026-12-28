@@ -465,11 +465,6 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                 CURE_PARALYSIS || actionTable == PARALYSIS) {
                 actionTable = ATTACK_ALLY;
             }
-            // The ROM cannot select flee while asleep or paralysed. Normalize
-            // at command selection as well as at execution (status may change).
-            if (actionTable == FLEE_ALLY && (players[0].paralysis || players[0].sleeping)) {
-                actionTable = ATTACK_ALLY;
-            }
             //genePosition++;
             if (actionTable == HEAL && players[0].mp <= 0) {
                 if (players[0].SpecialMedicineCount >= 1) {
@@ -493,18 +488,20 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
         }
 
 
-        //途中で解除してもいいように2回チェックする
+        // 継続中はコマンドを選択できない。防御倍率・大防御のMP消費も発生させない。
         if (players[0].sleeping) {
             actionTable = SLEEPING;
-        } else if (!players[0].paralysis && actionTable == BattleEmulator::MERCURIAL_THRUST) {
+        } else if (players[0].paralysis) {
+            actionTable = ATTACK_ALLY;
+        } else if (actionTable == MERCURIAL_THRUST) {
             player0_has_initiative = true;
         }
 
+        const bool defenceSelected = actionTable == DEFENCE || actionTable == DEFENDING_CHAMPION;
         if (actionTable == DEFENCE) {
             players[0].defence = 0.5;
         }
         if (actionTable == DEFENDING_CHAMPION) {
-            //例え寝てる場合でもmpが減る
             players[0].defence = 0.1;
             players[0].mp -= 3; //後攻睡眠などにより大防御の行動ができない場合は事前に減る
         }
@@ -606,16 +603,11 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                 }
             } else {
                 int32_t action = actionTable & 0xffff;
-                if (action == FLEE_ALLY && (players[0].paralysis || players[0].sleeping)) {
-                    action = ATTACK_ALLY;
-                }
-                auto skipTurn = false;
-                if (action == SLEEPING && !player0_has_initiative && !players[0].sleeping) {
-                    skipTurn = true;
-                }
-                if (action == BattleEmulator::FLEE_ALLY) {
-                    skipTurn = true;
-                }
+                // 敵の行動後に再判定。逃げる・睡眠からの起床より状態異常処理を優先する。
+                const bool disabled = players[0].paralysis || players[0].sleeping;
+                const bool skipTurn = !disabled && (action == FLEE_ALLY ||
+                    (action == SLEEPING && !player0_has_initiative));
+                if (disabled || skipTurn) players[0].defence = 1.0;
                 if (!skipTurn) {
                     //--------start_FUN_02158dfc-------
                     if (!players[0].paralysis && !players[0].sleeping) {
@@ -688,7 +680,8 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                         BattleResult::add(result, resultAction, basedamage, false, atk1,
                                           def1, mmt1, counterJ - 1,
                                           player0_has_initiative, ehp, ahp,
-                                          tmpState, players[0].specialChargeTurn, players[0].mp);
+                                          tmpState, players[0].specialChargeTurn, players[0].mp,
+                                          defenceSelected && disabled ? action : 0);
                     }
                     if (action == HEAL || action == MEDICINAL_HERBS || action == MORE_HEAL || action == MIDHEAL ||
                         action == FULLHEAL || action == SPECIAL_MEDICINE || action == GOSPEL_SONG) {
@@ -789,7 +782,8 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                         BattleResult::add(result, resultAction, 0, false, atk1,
                                           def1, mmt1, counterJ - 1,
                                           player0_has_initiative, ehp, ahp,
-                                          tmpState, players[0].specialChargeTurn, players[0].mp);
+                                          tmpState, players[0].specialChargeTurn, players[0].mp,
+                                          defenceSelected ? TURN_SKIPPED : 0);
                     }
                 }
             }

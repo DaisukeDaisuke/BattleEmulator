@@ -281,14 +281,15 @@ std::string dumpTable(const BattleResult& result, const int32_t gene[350], int P
 			initiative_tmp = initiative;
 			sp = specialAction;
 
-			if(eAction[0] != "magic Burst" && eAction[1] != "magic Burst"){
-				if(!initiative && actionId == BattleEmulator::TURN_SKIPPED || actionId == BattleEmulator::PARALYSIS ||
-					actionId == BattleEmulator::SLEEPING){
-					sp = "---------------";
+			if (const int reason = result.defenceInterruptedBy[i]) {
+				if ((special & BattleEmulator::ACTION_ID_MASK) == BattleEmulator::DEFENCE) {
+					sp = reason == BattleEmulator::TURN_SKIPPED ? "!def Turn Skipped" : "!def " + aAction;
 				}
-				if((actionId == BattleEmulator::CURE_SLEEPING || actionId == BattleEmulator::CURE_PARALYSIS)){
-					sp = "---------------";
-				}
+			} else if (eAction[0] != "magic Burst" && eAction[1] != "magic Burst" &&
+			           ((!initiative && actionId == BattleEmulator::TURN_SKIPPED) ||
+			            actionId == BattleEmulator::PARALYSIS || actionId == BattleEmulator::SLEEPING ||
+			            actionId == BattleEmulator::CURE_SLEEPING || actionId == BattleEmulator::CURE_PARALYSIS)) {
+				sp = "---------------";
 			}
 		}
 	}
