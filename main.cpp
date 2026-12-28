@@ -96,7 +96,7 @@ void printHeader(std::stringstream& ss){
 #if defined(gerunikku)
 		<< std::setw(8) << "equip"
 #endif
-		<< std::setw(18) << "aAct"
+		<< std::setw(32) << "aAct"
 		<< std::setw(8) << "target"
 		<< std::setw(18) << "eAct1"
 		<< std::setw(18) << "eAct2"
@@ -128,7 +128,7 @@ void printHeader(std::stringstream& ss){
 		//<< std::setw(6) << "MMT"
 		//<< std::setw(6) << "Tab"
 		<< std::setw(6) << "Sct" << "\n";
-	ss << std::string(205, '-') << "\n"; // 区切り線を出力
+	ss << std::string(219, '-') << "\n"; // 区切り線を出力
 
 }
 
@@ -150,7 +150,7 @@ static std::string dumpRows(const BattleResult& result, const int32_t gene[350],
 	int currentTurn = -1;
 	int eDamage[4] = {-1, -1, -1, -1}, aDamage = -1;
 	bool initiative_tmp = false;
-	std::string eAction[4], aAction, equipmentChange, sp, tmpState, ATKTurn1, DEFTurn1, magicMirrorTurn1, specialChargeTurn1, amp1, ahp2,
+	std::string eAction[4], aAction, equipmentChange, tmpState, ATKTurn1, DEFTurn1, magicMirrorTurn1, specialChargeTurn1, amp1, ahp2,
 	            ehp2, enemyHpA2, enemyHpB2, enemyAlive2, amp2;
 	auto counter = 0;
 	// データのループ
@@ -176,13 +176,6 @@ static std::string dumpRows(const BattleResult& result, const int32_t gene[350],
 			amp = result.amp[i - 1];
 		}
 
-		auto special = gene[turn];
-
-		std::string specialAction;
-		if(special != 0 && special != -1){
-			specialAction = BattleEmulator::getActionName(BattleEmulator::HeroActionId(special));
-		}
-
 		// ターンが変わったら、前のターンのデータを出力
 		if(turn != currentTurn) {
 			if(currentTurn != -1){
@@ -193,7 +186,7 @@ static std::string dumpRows(const BattleResult& result, const int32_t gene[350],
 #if defined(gerunikku)
 						<< std::setw(8) << equipmentChange
 #endif
-						<< std::setw(18) << aAction;
+						<< std::setw(32) << aAction;
 					appendHeroTargetColumn(currentTurn);
 					ss6
 						<< std::setw(18) << eAction[0]
@@ -241,7 +234,6 @@ static std::string dumpRows(const BattleResult& result, const int32_t gene[350],
 			eDamage[2] = 0;
 			eDamage[3] = 0;
 			aDamage = 0;
-			sp = "";
 			initiative_tmp = false;
 			counter = 0;
 			ATKTurn1 = "";
@@ -289,19 +281,13 @@ static std::string dumpRows(const BattleResult& result, const int32_t gene[350],
 			amp1 = std::to_string(amp);
 
 			initiative_tmp = initiative;
-			sp = specialAction;
-
-			if(eAction[0] != "magic Burst" && eAction[1] != "magic Burst" &&
-			   eAction[2] != "magic Burst" && eAction[3] != "magic Burst"){
-				if(!initiative && action == BattleEmulator::TURN_SKIPPED || action == BattleEmulator::PARALYSIS ||
-					action == BattleEmulator::SLEEPING){
-					sp = "---------------";
-				}
-				if((action == BattleEmulator::CURE_SLEEPING || action == BattleEmulator::CURE_PARALYSIS)){
-					sp = "---------------";
-				}
-				if((action == BattleEmulator::INACTIVE_ALLY) && !defenseFlag){
-					sp = "---------------";
+			if (!initiative && defenseFlag && action != BattleEmulator::DEFENCE &&
+			    action != BattleEmulator::DEFENDING_CHAMPION) {
+				const int selected = BattleEmulator::HeroActionId(gene[turn]);
+				if (selected == BattleEmulator::DEFENDING_CHAMPION) {
+					aAction = BattleEmulator::getActionName(selected);
+				} else {
+					aAction.insert(0, "!def ");
 				}
 			}
 		}
@@ -314,7 +300,7 @@ static std::string dumpRows(const BattleResult& result, const int32_t gene[350],
 #if defined(gerunikku)
 << std::setw(8) << equipmentChange
 #endif
-			<< std::setw(18) << aAction;
+			<< std::setw(32) << aAction;
 		appendHeroTargetColumn(currentTurn);
 		ss6
 			<< std::setw(18) << eAction[0]

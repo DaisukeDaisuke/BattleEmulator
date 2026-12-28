@@ -732,7 +732,6 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
         const int cameraGene = heroActionOverride > 0 ? heroActionOverride
             : (Gene != nullptr && counterJ <= 350 ? Gene[counterJ - 1] : -1);
         camera::SetBranchChoice(HeroCameraActor(cameraGene), HeroCameraParam5(cameraGene));
-        auto defenseFlag = false;
         processTurn();
         if (genePosition != -1) {
             genePosition = counterJ - 1;
@@ -902,25 +901,23 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
         //途中で解除してもいいように2回チェックする
         if (players[0].sleeping) {
             actionTable = SLEEPING;
-        } else if (players[0].confused || players[0].paralysis) {
+        } else if (players[0].confused || players[0].paralysis || players[0].inactive) {
             // Status resolution owns the executed action. Normalize the selected
             // command so skills cannot apply pre-action MP/defence side effects.
             actionTable = ATTACK_ALLY;
-        } else if (!players[0].paralysis && !players[0].inactive && actionTable == BattleEmulator::MERCURIAL_THRUST) {
+        } else if (actionTable == MERCURIAL_THRUST) {
             const auto heroOrder = std::find(std::begin(order), std::end(order), 0);
             std::rotate(std::begin(order), heroOrder, std::next(heroOrder));
             player0_has_initiative = true;
         }
 
+        // 表示用の選択記録は、敵先行で実際の防御倍率が解除されても保持する。
+        const bool defenceSelected = actionTable == DEFENCE || actionTable == DEFENDING_CHAMPION;
         if (actionTable == DEFENCE) {
             players[0].defence = 0.5;
-            defenseFlag = true;
-        }
-        if (actionTable == DEFENDING_CHAMPION) {
-            //例え寝てる場合でもmpが減る
+        } else if (actionTable == DEFENDING_CHAMPION) {
             players[0].defence = 0.1;
             players[0].mp -= 3; //後攻睡眠などにより大防御の行動ができない場合は事前に減る
-            defenseFlag = true;
         }
 
         auto anyEnemyAlive = [&]() noexcept {
@@ -988,7 +985,7 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                 : (players[0].hasMagicMirror ? 0 : -1);
             BattleResult::add(result, action, damage, isEnemy, atkTurn, buffTurn, mirrorTurn,
                               counterJ - 1, player0_has_initiative, ehp, ahp, tmpState,
-                              players[0].specialChargeTurn, players[0].mp, defenseFlag);
+                              players[0].specialChargeTurn, players[0].mp, defenceSelected);
             if (result != nullptr) {
                 const int pos = result->position - 1;
 #if defined(gerunikku)
@@ -1112,21 +1109,21 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                 case 0:
                     {
                         int action = actionTable & 0xffff;
-                        bool skipTurn = false;
-                        if (action == SLEEPING && !player0_has_initiative && !players[0].sleeping) {
-                            skipTurn = true;
-                        }
-                        if (action == FLEE_ALLY) skipTurn = true;
+                        // 逃げるを選択済みでも、敵先行で付いた状態異常とその回復判定を優先する。
+                        const bool disabled = players[0].paralysis || players[0].sleeping ||
+                                              players[0].inactive || players[0].confused;
+                        const bool skipTurn = !disabled && (action == FLEE_ALLY ||
+                            (action == SLEEPING && !player0_has_initiative));
+                        if (disabled || skipTurn) players[0].defence = 1.0;
 
                         if (!skipTurn) {
                             traceBoundary("start FUN_02158dfc");
                             // FUN_02158dfc player pre-action path.
-                            if (!players[0].paralysis && !players[0].sleeping && !players[0].inactive && !players[0].confused) {
+                            if (!disabled) {
                                 (*position)++; // max: 100, lr: 0x02159b10
                             } else if (players[0].inactive) {
                                 players[0].inactive = false;
                                 action = INACTIVE_ALLY;
-                                players[0].defence = 1.0;
                                 (*position)++; // max: 100, lr: 0x02159b10
                             } else if (players[0].paralysis) {
                                 action = PARALYSIS;
@@ -1175,8 +1172,6 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                                 }
 
                                 if (players[0].confused) {
-                                    players[0].defence = 1.0;
-                                    defenseFlag = false;
                                     // FUN_02160dfc first does RandInt(2), lr: 0x02160e14.
                                     // With this one-person party FUN_0216017c(..., 4) < 2, so
                                     // the result is discarded and the four-entry table is forced.
