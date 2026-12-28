@@ -305,7 +305,10 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
         return false;
     }
 
+    const bool matching = mode != -1 && mode != -2;
+    if (matching) observedTurn = 0;
     for (int counterJ = startPos; counterJ < RunCount; ++counterJ) {
+        if (matching && damages[exCounter] != -1) observedTurn = counterJ;
         processTurn();
         if (!logicalTurnStart && genePosition != -1) {
             genePosition = counterJ - 1;

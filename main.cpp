@@ -544,7 +544,7 @@ namespace {
                 std::cout << seed << std::endl;
                 FoundSeed = seed;
                 foundSeeds++;
-                foundTurn = turns;
+                foundTurn = BattleEmulator::observedTurn;
             }
         }
         delete position;
@@ -1002,7 +1002,7 @@ namespace {
         if (!search.inputValid) return "SearchRequest failed: invalid search input.";
 
         std::stringstream ss;
-        ss << dumpTable(search.replay, search.actions.data(), foundTurn) << "\n";
+        ss << dumpTable(search.replay, search.actions.data(), turns) << "\n";
         ss << "ver: " << version << ", atk: " << BasePlayers[0].atk << ", def: " << BasePlayers[0].def << ", seed: ";
         ss << "0x" << std::hex << seed << std::dec << "\n" << "actions: ";
         for (auto i = 0; i < 100; ++i) {
@@ -1054,6 +1054,14 @@ EMSCRIPTEN_KEEPALIVE uint64_t wasm_bruteforce_range(int resultIndex, uint64_t st
 
 EMSCRIPTEN_KEEPALIVE uint64_t wasm_get_turn_processed() {
     return wasmLastTurnProcessed;
+}
+
+EMSCRIPTEN_KEEPALIVE int wasm_get_found_turn() {
+    return foundSeeds == 1 ? foundTurn : 0;
+}
+
+EMSCRIPTEN_KEEPALIVE int wasm_get_input_turns(int index) {
+    return index >= 0 && index < static_cast<int>(wasmResults.size()) ? wasmResults[index].AactionsCounter : 0;
 }
 
 EMSCRIPTEN_KEEPALIVE int wasm_get_found_seeds() {
