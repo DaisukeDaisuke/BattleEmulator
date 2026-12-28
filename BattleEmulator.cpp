@@ -170,7 +170,8 @@ int BattleEmulator::getStartTurn() {
 // 照合専用。選択しただけで行動枠が来なかった場合は、今ターンの入力も未消費。
 static inline bool allyInputEnded(const int32_t gene[350], int current, bool acted) noexcept {
     if (current < 0) return true;
-    if (!acted) return false;
+    // 敵先行で死亡したターンの PARALYSIS は、敵の連続行動からの補完であり、観測済みの味方入力ではない。
+    if (!acted && gene[current] != BattleEmulator::PARALYSIS) return false;
     const int next = current + 1;
     return next >= 350 || gene[next] == 0 || gene[next] == -1;
 }
