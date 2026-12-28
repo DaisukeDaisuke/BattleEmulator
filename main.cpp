@@ -70,7 +70,6 @@ namespace {
     uint64_t FoundSeed = 0;
 
     int foundTurn = 0;
-    int foundTurnOffset = 0;
 
     struct SeedMatch {
         uint64_t seed = 0;
@@ -323,7 +322,8 @@ namespace {
 
         // 行動引数は argv[4] 以降
         int totalActions = argc - 4;
-        // 1ターンあたりの上限行動数（3件）
+        if (totalActions > damage_source::limit) return false;
+        // 1ターンあたりの上限行動数（2件）
         constexpr int actionsPerTurn = 2;
 
         // ターン数は、totalActions を actionsPerTurn で割った商＋余りがあれば1ターンとして計上
@@ -335,8 +335,7 @@ namespace {
 
         int enemyConsecutive = 0; // 複数ターンにわたる敵連続行動数
         int tokenIndex = 4; // 最初の行動引数の位置
-        int enemyActions = 0; // このターン内の敵の行動数
-        int offset = 0;
+        int enemyActions = 0; // 直前の味方行動から連続した敵行動数
 
         for (int turn = 0; turn < turns; turn++) {
             if (argc <= tokenIndex) {
@@ -358,6 +357,8 @@ namespace {
                 if (argc <= tokenIndex) {
                     break;
                 }
+                // 1トークンで最大2枠を使う。終端を書き込む前にも長さを確認する。
+                if (counter2 >= damage_source::limit) return false;
                 const char *token = argv[tokenIndex++];
                 const bool herb = std::strncmp(token, "herb", 4) == 0;
                 const bool defend = isMatchStrWithTrim(token, "def");
@@ -368,7 +369,6 @@ namespace {
                     aActions[valuesIndex++] = defend ? BattleEmulator::DEFENCE :
                         isMatchStrWithTrim(token, "ac") ? BattleEmulator::ACROBATIC_STAR : BattleEmulator::FLEE_ALLY;
                     allyPresent = true;
-                    foundTurnOffset = 0;
                 } else if (isMatchStrWithTrim(token, "h") || isMatchStrWithTrim(token, "ah") || herb) {
                     int amount = -2; // 数値なしの旧入力
                     if (herb && token[4] != '\0') {
@@ -383,30 +383,24 @@ namespace {
                     values[counter2++] = -2;
                     values[counter2++] = amount;
                     allyPresent = true;
-                    foundTurnOffset = 0;
                 } else if (isMatchStrWithTrim(token, "y") || isMatchStrWithTrim(token, "i")) {
+                    // うっとりも味方の1行動。先行・後攻を問わず、ここで敵の連続行動を区切る。
+                    enemyConsecutive += enemyActions;
+                    pla(enemyConsecutive, aActions, valuesIndex, EnemyPresent);
+                    enemyActions = 0;
                     aActions[valuesIndex++] = BattleEmulator::INACTIVE_ALLY;
+                    values[counter2++] = BattleEmulator::OBSERVED_INACTIVE;
                     allyPresent = true;
-                    offset++;
-                    if (remainder > 0) {
-                        remainder--;
-                    } else {
-                        turns++;
-                    }
-                    foundTurnOffset++;
-                    break;
                 } else if (isMatchStrWithTrim(token, "r")) {
                     enemyConsecutive += enemyActions;
                     pla(enemyConsecutive, aActions, valuesIndex, EnemyPresent);
                     enemyActions = 0;
                 } else if (isMatchStrWithTrim(token, "p")) {
                     enemyActions++;
-                    foundTurnOffset++;
+                    values[counter2++] = BattleEmulator::OBSERVED_PUFF_PUFF;
                 } else {
                     // 上記以外は toABCint による分解処理
                     auto [prefix, tmp] = toABCint(token);
-
-                    foundTurnOffset = 0;
 
                     // 通常攻撃・ヒャド・ドラゴン斬りは味方のダメージ付き行動。
                     if (prefix == 'a' || prefix == 'k' || prefix == 'g') {
@@ -436,7 +430,7 @@ namespace {
             //0 2 21 a19 9 11 16 13 13 r
             //0 2 18 15 a16 y 14 11 9 11
             //0 2 42 a17 11 10 a18 12 10 9 13 r
-            if ((enemyActions == 2 || enemyActions == 3) && ((tokenIndex - 3 - enemyActions) % 2 == offset % 2)) {
+            if ((enemyActions == 2 || enemyActions == 3) && (tokenIndex - 3 - enemyActions) % 2 == 0) {
                 enemyActions--;
             }
         }
@@ -444,6 +438,7 @@ namespace {
         enemyConsecutive += enemyActions;
         pla(enemyConsecutive, aActions, valuesIndex, false);
 
+        if (counter2 > damage_source::limit) return false;
         aActions[valuesIndex] = -1;
         values[counter2] = -1;
         return sources.bind(values, counter2, [](int marker) { return marker == -2; });
@@ -477,14 +472,14 @@ namespace {
         FoundSeed = 0;
         foundSeeds = 0;
         auto seed = BruteForceRequest(players, hours, minutes, seconds, valuesIndex, values, aActions);
-        std::cout << "foundTurn: " << (foundTurn + foundTurnOffset) << ", " << valuesIndex << std::endl;
+        std::cout << "foundTurn: " << foundTurn << ", " << valuesIndex << std::endl;
         if (foundSeeds == 1) {
             if (isDefeated(players, seed, aActions, values)) {
                 std::cout << "**YOU WILL NOW LOSE!**\n";
                 return 0;
             }
             std::stringstream ss;
-            SearchRequest(players, seed, aActions,foundTurn + foundTurnOffset, THREAD_COUNT, ss);
+            SearchRequest(players, seed, aActions, foundTurn, THREAD_COUNT, ss);
             std::cout << ss.str() << std::endl;
         }
         return 0;
@@ -861,7 +856,6 @@ namespace {
         // previous request's state forward eventually writes past these
         // fixed-size buffers and also leaves stale actions in the next search.
         valuesIndex = 0;
-        foundTurnOffset = 0;
         std::memset(values1, 0, sizeof(values1));
         std::memset(aActions1, 0, sizeof(aActions1));
 
@@ -943,7 +937,7 @@ EMSCRIPTEN_KEEPALIVE uint64_t wasm_bruteforce_range(int resultIndex, uint64_t st
     foundSeeds = 0;
     FoundSeed = 0;
     seedMatches.clear();
-    BruteForceMainLoop(BasePlayers, startSeed, endSeed, foundTurn + foundTurnOffset, aActions1, values1);
+    BruteForceMainLoop(BasePlayers, startSeed, endSeed, valuesIndex, aActions1, values1);
     wasmLastTurnProcessed = BattleEmulator::getTurnProcessed();
 
     if (foundSeeds == 1) {

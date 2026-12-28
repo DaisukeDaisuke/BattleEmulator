@@ -116,6 +116,10 @@ public:
     static constexpr int MANAZASHI = 76;
     static constexpr int HP_HOOVER = 77;
 
+    // 数値のない観測もダメージ列の順序で照合する。負値は行動IDの割り当て対象外。
+    static constexpr int OBSERVED_INACTIVE = -4;
+    static constexpr int OBSERVED_PUFF_PUFF = -5;
+
     static constexpr int ACTION_BARE_HANDS = 1 << 16;
     static constexpr int ACTION_EQUIPMENT_CHANGED = 1 << 17; // BattleResult only
     static constexpr int EQUIPPED_ATK = 61;
