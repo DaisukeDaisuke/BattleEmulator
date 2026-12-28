@@ -12,6 +12,8 @@
     const bossLagMs = new Map([
         ['burudoga', 1227.1], ['reokonn', 1346.7], ['yo2', 1245.0],
         ['bilyouma', 1144.5], ['zilyadama', 1267.4], ['nusisama1', 1251.6],
+        // No rematch measurement yet. OCR must not retain the previous boss's lag.
+        ['nusisama2', meanBossLagMs],
         ['zuo', 1147.2], ['anonn', 1294.4], ['silyarumana', 2078.3],
         ['isinobanninn', 2046.5], ['erusionn', 1268.3], ['gadonnko', 1147.3],
         ['gureinaru', 1330.6], ['goreonn', 1139.7], ['gerunikku1', 1333.5],

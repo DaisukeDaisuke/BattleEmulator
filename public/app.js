@@ -1312,11 +1312,12 @@ function startManualAutoTimer(perfNow = performance.now()) {
 // Keep the first identified capture per clock source. Rechecking that same
 // capture can refine its seed; a later estimate must never move the origin.
 function rememberAutoTimerSeed(sample, seed) {
-    if (!sample || sample !== state.autoTimerLastUse || !Number.isFinite(sample.sampledAt)) return;
-    const {fromAudio, sampledAt} = sample;
+    if (!sample || sample !== state.autoTimerLastUse || !Number.isFinite(sample.perfNow)) return;
+    const {fromAudio, perfNow} = sample;
+    const capture = sample.audioSample ?? sample;
     const base = state.autoTimerBases.get(fromAudio);
-    if (!base || base.sampledAt === sampledAt) {
-        state.autoTimerBases.set(fromAudio, {sampledAt, seed});
+    if (!base || base.capture === capture) {
+        state.autoTimerBases.set(fromAudio, {capture, perfNow, seed});
     }
 }
 
@@ -1329,10 +1330,11 @@ window.battleAutoTimer = Object.freeze({
             || extractInputTimeText(input) !== sample.timeText
             || (getAutoTimerFractionDigits() ?? 0) !== sample.fractionDigits) return [];
         const base = state.autoTimerBases.get(sample.fromAudio);
-        if (!base || !Number.isFinite(sample.sampledAt) || sample.sampledAt <= base.sampledAt) return [];
-        // Use the monotonic clock at capture, not the re-anchored preview,
-        // the lag-adjusted BGM onset, or the time the search was requested.
-        const deltaUs = BigInt(Math.round((sample.sampledAt - base.sampledAt) * 1000));
+        if (!base || base.capture === (sample.audioSample ?? sample)
+            || !Number.isFinite(sample.perfNow) || sample.perfNow <= base.perfNow) return [];
+        // Both endpoints use the monotonic seed timestamp (BGM onset + that
+        // encounter's signed lag), independent of message delivery and re-anchoring.
+        const deltaUs = BigInt(Math.round((sample.perfNow - base.perfNow) * 1000));
         const clocksPerFrame = FRAME_TICKS_32 * DS_TIMER_PRESCALER / 32n; // 560190
         const frame = dividePositiveBigIntRounded(deltaUs * DS_TIMER_CLOCK_HZ,
             MICROSECONDS_PER_SECOND * clocksPerFrame);
@@ -1356,7 +1358,7 @@ window.battleAutoTimer = Object.freeze({
         if (!state.autoTimerAnchor || !Number.isFinite(onset) || onset < state.autoTimerAnchor.perfNow
             || onset > now || now - onset > 3000 || state.autoTimerLastUse?.perfNow >= onset) return null;
         // OCR may identify the enemy several seconds later. Freeze both clocks now.
-        return {onset, sampledAt: now, seconds: computeAutoTimerAppliedSeconds(onset),
+        return {onset, seconds: computeAutoTimerAppliedSeconds(onset),
             autoTimerInternalSec: computeAutoTimerSeconds(now)};
     },
     applyAudioFrame(sample, lagMs) {
@@ -1371,7 +1373,9 @@ window.battleAutoTimer = Object.freeze({
         } else if (last?.perfNow >= Math.min(sample.onset, captureTime)) return null;
         applyAutoTimerToInput(captureTime, sample.seconds + lagMs / 1000);
         state.autoTimerLastUse.audioSample = sample;
-        state.autoTimerLastUse.sampledAt = sample.sampledAt;
+        // OCR may resolve the first capture after its provisional seed was found.
+        const base = state.autoTimerBases.get(true);
+        if (base?.capture === sample) base.perfNow = captureTime;
         state.autoTimerLastUse.autoTimerInternalSec = sample.autoTimerInternalSec;
         return {time: state.autoTimerLastUse.timeText,
             fraction: formatFractionDigits(state.autoTimerLastUse.fractionDigits)};
@@ -2136,7 +2140,6 @@ function applyAutoTimerToInput(perfNow = performance.now(), audioSeconds = null)
     state.autoTimerAppliedPrefix = `${commandPrefix}${timeText} `;
     state.autoTimerLastUse = {
         perfNow,
-        sampledAt: perfNow,
         fromAudio,
         inputText: ui.actionInput.value,
         timeText,
