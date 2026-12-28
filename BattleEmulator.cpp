@@ -448,9 +448,11 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                             return true;
                         }
 
-                        const int marker = damages[exCounter++];
-                        const int expected = marker == -7 ? TIDAL_WAVE : marker == -8 ? MASSIVE_SWIPE : ATTACK_ENEMY;
-                        if (c != expected || !damage_source::matches(damages[exCounter++], basedamage, c, true)) return false;
+                        // Require the enemy marker even for zero damage: a0 (-6)
+                        // is an ally action, not a guarded normal attack (-9).
+                        const int marker = c == TIDAL_WAVE ? -7 : c == MASSIVE_SWIPE ? -8 : -9;
+                        if (damages[exCounter++] != marker ||
+                            !damage_source::matches(damages[exCounter++], basedamage, c, true)) return false;
                     }
                 }
 

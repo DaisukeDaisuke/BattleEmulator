@@ -1,5 +1,7 @@
 #include "InputBuilder.h"
 
+#include <iterator>
+
 #include "BattleEmulator.h"
 
 void InputBuilder::push(int damage, const char prefix) {
@@ -70,7 +72,9 @@ std::vector<ResultStructure> InputBuilder::makeStructure() {
     return results;
 }
 
-void InputBuilder::generateCombinations(size_t index, ResultStructure current, std::vector<ResultStructure> &results) {
+// Reuse the four 350-element buffers across recursion. Only a completed
+// combination needs a copy; each branch restores its own write cursors.
+void InputBuilder::generateCombinations(size_t index, ResultStructure &current, std::vector<ResultStructure> &results) {
     if (index == inputs.size()) {
         results.push_back(current);
         return;
@@ -81,27 +85,36 @@ void InputBuilder::generateCombinations(size_t index, ResultStructure current, s
     if (candidates.size() == 1 && (candidates.front() == BattleEmulator::FLEE_ALLY ||
                                    candidates.front() == BattleEmulator::ACROBATIC_STAR ||
                                    candidates.front() == BattleEmulator::DEFENCE)) {
+        if (current.AactionsCounter + 1 >= std::ssize(current.Aactions)) return;
         current.Aactions[current.AactionsCounter++] = candidates.front();
-        return generateCombinations(index + 1, current, results);
+        generateCombinations(index + 1, current, results);
+        --current.AactionsCounter;
+        return;
     }
 
     // 入力の順番情報を保持するため、各入力のダメージを1度だけ追加
-    current.AII_damage[current.AII_damageCounter++] = inputs[index].damage;
-
+    // Leave room for the -1 terminators in the emulator's input arrays.
+    if (current.AII_damageCounter + 1 >= std::ssize(current.AII_damage)) return;
     const InputEntry &entry = inputs[index];
-    for (int candidate: entry.candidates) {
-        ResultStructure next = current; // 既にAII_damageが追加済み
+    current.AII_damage[current.AII_damageCounter++] = entry.damage;
+    for (int candidate: candidates) {
         if (candidate <= -6) {
-
-        }else
-        if (candidate == BattleEmulator::ATTACK_ENEMY || candidate == BattleEmulator::DRAIN_MAGIC || candidate ==
-            BattleEmulator::BUFF_ENEMY || candidate == BattleEmulator::UNKNOWN_ACTION || candidate == BattleEmulator::MASSIVE_SWIPE) {
-            next.Edamage[next.EdamageCounter++] = entry.damage;
+            generateCombinations(index + 1, current, results);
+        } else if (candidate == BattleEmulator::ATTACK_ENEMY || candidate == BattleEmulator::DRAIN_MAGIC ||
+                   candidate == BattleEmulator::BUFF_ENEMY || candidate == BattleEmulator::UNKNOWN_ACTION ||
+                   candidate == BattleEmulator::MASSIVE_SWIPE) {
+            current.Edamage[current.EdamageCounter++] = entry.damage;
+            generateCombinations(index + 1, current, results);
+            --current.EdamageCounter;
         } else {
-            next.Aactions[next.AactionsCounter++] = candidate;
-            next.Adamage[next.AdamageCounter++] = entry.damage;
+            if (current.AactionsCounter + 1 >= std::ssize(current.Aactions)) continue;
+            current.Aactions[current.AactionsCounter++] = candidate;
+            current.Adamage[current.AdamageCounter++] = entry.damage;
+            generateCombinations(index + 1, current, results);
+            --current.AactionsCounter;
+            --current.AdamageCounter;
         }
-        generateCombinations(index + 1, next, results);
     }
+    --current.AII_damageCounter;
 }
 

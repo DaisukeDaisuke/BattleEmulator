@@ -24,7 +24,7 @@ public:
 private:
     std::vector<InputEntry> inputs;
 
-    void generateCombinations(size_t index, ResultStructure current, std::vector<ResultStructure> &results);
+    void generateCombinations(size_t index, ResultStructure &current, std::vector<ResultStructure> &results);
 };
 
 #endif //INPUTBUILDER_H
