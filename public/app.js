@@ -1921,8 +1921,7 @@ async function runSearch({rawInput = ui.actionInput.value, seedOnly = false, man
         let scan = await scanSeedRanges(clients, ranges, moduleUrl, phase);
         if (scan.totalFound === 0) {
             if (signal.aborted || (battle && battle !== state.visionSearch)) return;
-            clearOutputs();
-            if (battle) battle.tableSeed = null;
+            const hadPhaseTable = Boolean(phase && battle?.tableSeed);
             if (phase && fallback) {
                 appendLog("phase miss: retrying full range");
                 phase = null;
@@ -1931,6 +1930,12 @@ async function runSearch({rawInput = ui.actionInput.value, seedOnly = false, man
                 searchWindow.expanded = true;
                 const wider = computeSeedRange(preciseTimeUnits, offsetSeconds, searchRangeSeconds + 1, clients.length);
                 scan = await scanSeedRanges(clients, wider, moduleUrl, phase);
+            }
+            if (signal.aborted || (battle && battle !== state.visionSearch)) return;
+            // A missed equipment change can leave both scans empty. A retry hit invalidates the old table.
+            if (!hadPhaseTable || scan.totalFound > 0) {
+                clearOutputs();
+                if (battle) battle.tableSeed = null;
             }
         }
         if (battle && battle !== state.visionSearch) return;
