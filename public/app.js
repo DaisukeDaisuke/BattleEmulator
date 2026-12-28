@@ -2023,8 +2023,7 @@ async function runSearch({rawInput = ui.actionInput.value, seedOnly = false, man
             `searcher worker turns=${turns} elapsed=${elapsedMs}ms speed=${speed} (m turns/s)`
         );
 
-        // Estimates inform the next phase window but never move the clock.
-        if (!phase && shouldCorrectAutoTimer) applySearchResultAutoTimerCorrection(seed);
+        if (shouldCorrectAutoTimer) applySearchResultAutoTimerCorrection(seed);
 
         appendLog("dump table ready");
         searchClient.terminate();
