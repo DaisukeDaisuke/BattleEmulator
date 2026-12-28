@@ -26,7 +26,7 @@ std::string lastError;
 std::vector<int> enemyObservations, damageObservations;
 std::vector<BE::Command> preparedCommands;
 uint64_t foundSeed = 0, lastTurnProcessed = 0;
-int foundSeeds = 0;
+int foundSeeds = 0, foundTurn = 0;
 
 uint64_t number(std::string_view text) {
     int base = 10;
@@ -256,8 +256,10 @@ public:
             lcg::RestoreRuntimeState(current.rng);
             result.clear();
             if (!BE::PrepareTurn(battle, cmd, turn, &result) || !acceptRecords(current)) continue;
-            if (current.enemyIndex == enemyObservations.size() && current.damageIndex == damageObservations.size())
+            if (current.enemyIndex == enemyObservations.size() && current.damageIndex == damageObservations.size()) {
+                foundTurn = battle.turn + 1;
                 return true;
+            }
             if (battle.finished || static_cast<std::size_t>(battle.turn + 1) >= preparedCommands.size()) continue;
             current.rng = lcg::CaptureRuntimeState();
             expandCamera(current, turn, cmd);
@@ -288,6 +290,8 @@ EMSCRIPTEN_KEEPALIVE uint64_t wasm_bruteforce_range(int resultIndex, uint64_t st
 }
 EMSCRIPTEN_KEEPALIVE uint64_t wasm_get_turn_processed() { return lastTurnProcessed; }
 EMSCRIPTEN_KEEPALIVE int wasm_get_found_seeds() { return foundSeeds; }
+EMSCRIPTEN_KEEPALIVE int wasm_get_found_turn() { return foundSeeds == 1 ? foundTurn : 0; }
+EMSCRIPTEN_KEEPALIVE int wasm_get_input_turns(int) { return static_cast<int>(preparedCommands.size()); }
 EMSCRIPTEN_KEEPALIVE const char* wasm_search_dump(int, uint64_t, int, int) {
     return "";
 }
