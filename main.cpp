@@ -1108,6 +1108,16 @@ EMSCRIPTEN_KEEPALIVE uint64_t wasm_get_turn_processed() {
 	return wasmLastTurnProcessed;
 }
 
+EMSCRIPTEN_KEEPALIVE int wasm_get_found_turn() {
+	return foundSeeds == 1 ? foundTurn : 0;
+}
+
+EMSCRIPTEN_KEEPALIVE int wasm_get_input_turns(int) {
+	int turns = 0;
+	while (turns < 350 && aActions2[turns] != -1) ++turns;
+	return turns;
+}
+
 EMSCRIPTEN_KEEPALIVE int wasm_get_found_seeds() {
 	return foundSeeds;
 }
