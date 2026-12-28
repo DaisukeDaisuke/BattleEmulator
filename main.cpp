@@ -1302,6 +1302,14 @@ EMSCRIPTEN_KEEPALIVE uint64_t wasm_get_turn_processed() {
     return wasmLastTurnProcessed;
 }
 
+EMSCRIPTEN_KEEPALIVE int wasm_get_found_turn() {
+    return foundSeeds == 1 ? foundTurn : 0;
+}
+
+EMSCRIPTEN_KEEPALIVE int wasm_get_input_turns(int index) {
+    return index >= 0 && index < static_cast<int>(wasmResults.size()) ? wasmResults[index].AactionsCounter : 0;
+}
+
 EMSCRIPTEN_KEEPALIVE int wasm_get_found_seeds() {
     return foundSeeds;
 }
