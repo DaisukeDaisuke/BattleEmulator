@@ -389,8 +389,6 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
 	int genePosition = 0;
 	int exCounter = 0;
 	uint64_t tmpState = 0ull;
-	int defenseFlag = false;
-
 	auto startPos = static_cast<int>(((*NowState) >> 12) & 0xfffff);
 	if (startPos != 0) {
 		startPos++;
@@ -506,14 +504,16 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
 		}
 
 
-		if (actionTable == DEFENCE) {
-			players[0].defence = 0.5;
-			defenseFlag = true;
-		} else {
-			defenseFlag = false;
+		// 前ターンから行動不能なら、入力が防御・逃げるでも選択済みとは扱わない。
+		if (players[0].sleeping) {
+			actionTable = SLEEPING;
+		} else if (players[0].paralysis || players[0].isStunned) {
+			actionTable = ATTACK_ALLY;
 		}
+		const bool defenseFlag = actionTable == DEFENCE;
+		if (defenseFlag) players[0].defence = 0.5;
 
-		if (!players[0].paralysis && actionTable == BattleEmulator::MERCURIAL_THRUST) {
+		if (actionTable == MERCURIAL_THRUST) {
 			player0_has_initiative = true;
 		}
 
@@ -545,10 +545,7 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
 				basedamage = callAttackFun(c, position, players, 1, 0, NowState);
 				actions[actionsPosition++] = c;
 
-				if (players[0].sleeping) {
-					actionTable = SLEEPING;
-					players[0].defence = 1.0;
-				}
+				if (players[0].sleeping) actionTable = SLEEPING;
 
 				if (mode == -1) {
 					auto def1 = -1;
@@ -641,13 +638,11 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
 				//--------end_FUN_021594bc-------
 			} else {
 				int32_t action = actionTable & ACTION_ID_MASK;
-				auto skipTurn = false;
-				if (action == SLEEPING && !player0_has_initiative && !players[0].sleeping) {
-					skipTurn = true;
-				}
-				if (action == BattleEmulator::FLEE_ALLY) {
-					skipTurn = true;
-				}
+				// 敵先行で付いた麻痺・眠り・休みは、逃げるより優先して処理する。
+				const bool disabled = players[0].paralysis || players[0].sleeping || players[0].isStunned;
+				const bool skipTurn = !disabled && (action == FLEE_ALLY ||
+					(action == SLEEPING && !player0_has_initiative));
+				if (disabled || skipTurn) players[0].defence = 1.0;
 				if (!skipTurn) {
 					//--------start_FUN_02158dfc-------
 					if (!players[0].paralysis && !players[0].sleeping) {
@@ -672,7 +667,6 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
 						}
 					} else if (players[0].sleeping) {
 						action = SLEEPING;
-						players[0].defence = 1.0;
 
 						players[0].sleepingTurn--;
 						if (players[0].sleepingTurn <= 0) {
@@ -692,7 +686,6 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
 
 					if (players[0].isStunned) {
 						players[0].isStunned = false;
-						players[0].defence = 1.0;
 						action = INACTIVE_ALLY;
 					}
 					if (mode != -1 && mode != -2 && (requestedAction == INACTIVE_ALLY || action == INACTIVE_ALLY)) {
@@ -1149,6 +1142,8 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
 			}
 			resetCombo(NowState);
 			break;
+		case BattleEmulator::SLEEPING:
+		case BattleEmulator::CURE_SLEEPING:
 		case BattleEmulator::CURE_PARALYSIS:
 			(*position) += 2;
 			(*position)++; //関係ない

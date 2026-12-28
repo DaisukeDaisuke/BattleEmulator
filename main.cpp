@@ -269,18 +269,12 @@ namespace {
 				}
 
 				if (eAction[0] != "magic Burst" && eAction[1] != "magic Burst") {
-					if (!initiative && (actionId == BattleEmulator::TURN_SKIPPED || actionId == BattleEmulator::PARALYSIS ||
-					                    actionId == BattleEmulator::SLEEPING)) {
-						sp = "---------------";
-					}
-					if (!defenseFlag && actionId == BattleEmulator::INACTIVE_ALLY) {
-						sp = "---------------";
-					}
-					if ((actionId == BattleEmulator::CURE_SLEEPING || actionId == BattleEmulator::CURE_PARALYSIS)) {
-						sp = "---------------";
-					}
 					if (!initiative && defenseFlag && actionId != BattleEmulator::DEFENCE) {
-						sp = "Defense !Sleep";
+						sp = actionId == BattleEmulator::TURN_SKIPPED ? "!def Turn Skipped" : "!def " + aAction;
+					} else if (actionId == BattleEmulator::TURN_SKIPPED || actionId == BattleEmulator::PARALYSIS ||
+					           actionId == BattleEmulator::SLEEPING || actionId == BattleEmulator::INACTIVE_ALLY ||
+					           actionId == BattleEmulator::CURE_SLEEPING || actionId == BattleEmulator::CURE_PARALYSIS) {
+						sp = "---------------";
 					}
 				}
 			}
