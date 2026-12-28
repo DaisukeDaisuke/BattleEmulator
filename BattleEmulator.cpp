@@ -236,7 +236,11 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
         startPos = 1;
         RunCount++;
     }
+    const bool matching = mode != -1 && mode != -2;
+    if (matching) observedTurn = 0;
     for (int counterJ = startPos; counterJ < RunCount; ++counterJ) {
+        // Reading the end marker on the next turn is not an observation.
+        if (matching && (eActions[exCounter1] != -1 || damages[exCounter] != -1)) observedTurn = counterJ;
         processTurn();
         if (genePosition != -1) {
             genePosition = counterJ - 1;
