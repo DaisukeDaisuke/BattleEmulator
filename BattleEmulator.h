@@ -16,6 +16,7 @@
 
 class BattleEmulator {
 public:
+    static inline thread_local int observedTurn = 0;
     static constexpr int TYPE_2A = 0;
     static constexpr int TYPE_2B = 1;
     static constexpr int TYPE_2C = 2;
