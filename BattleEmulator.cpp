@@ -309,7 +309,10 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
         startPos = 1;
         RunCount++;
     }
+    const bool matching = mode != -1 && mode != -2;
+    if (matching) observedTurn = 0;
     for (int counterJ = startPos; counterJ < RunCount; ++counterJ) {
+        if (matching && damages[context.exCounter] != -1) observedTurn = counterJ;
         const StepResult step = Step(position, counterJ, Gene, players, result, damages, mode, &context);
         if (step.finished) {
             storeNowState(counterJ);
