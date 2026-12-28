@@ -50,7 +50,8 @@ const PHASE_FALLBACK_STORAGE_KEY = "dq9BilyoumaPhaseFallback";
 const ADVANCED_PHASE_STORAGE_KEY = "dq9BilyoumaAdvancedPhase";
 // 560190 / 64 = 280095 / 32 ticks per DS display frame. Keep both parities.
 const FRAME_TICKS_32 = 280095n;
-const ADVANCED_RADIUS = 24n;
+// A valid follow-up can be 26 ticks from its predicted frame center.
+const ADVANCED_RADIUS = 32n;
 const INITIAL_PHASE = {center32: -40n * 32n, radius: 32n};
 const SHORTCUT_STORAGE_KEY = "dq9ButtonShortcutsV3";
 const POINTER_COOLDOWN_MS = 400;
@@ -1788,21 +1789,18 @@ async function scanSeedRanges(clients, ranges, moduleKey, phase, prediction = nu
     await Promise.all(clients.map(async (client, index) => {
         const range = ranges[index];
         const seedWindows = prediction ?? (phase ? phaseSeedWindows(range, phase) : undefined);
-        if (seedWindows && !prediction) {
+        if (seedWindows) {
             for (const [from, to] of seedWindows) candidates += to - from;
         }
         // prepare has already loaded the module in this worker.
         const result = await client.call("bruteforce", {
-            moduleKey, resultIndex: 0, seedWindows, nearest: Boolean(prediction),
+            moduleKey, resultIndex: 0, seedWindows,
             startSeed: range.start.toString(), endSeed: range.end.toString()
         });
         if (result.type !== "bruteforce-done" || typeof result.found !== "number") {
             throw new Error(result.message || "seed search failed");
         }
         totalFound += result.found;
-        if (prediction && result.found) {
-            appendLog(`advanced: ${result.found} nearest at ${result.distance} ticks`);
-        }
         setSeedState(status, totalFound);
         if (result.seed) {
             foundSeed = result.seed;
@@ -1815,7 +1813,7 @@ async function scanSeedRanges(clients, ranges, moduleKey, phase, prediction = nu
         if (speed > bestSpeed) bestSpeed = speed;
         appendLog(`worker ${index + 1} turns=${turns} elapsed=${elapsedMs}ms speed=${speed} (m turns/s)`);
     }));
-    if (phase && !prediction) appendLog(`phase: ${candidates} seeds checked, ${totalFound} matched`);
+    if (phase) appendLog(`${prediction ? "advanced" : "phase"}: ${candidates} seeds checked, ${totalFound} matched`);
     return {totalFound, foundSeed, foundIndex, bestSpeed, matches};
 }
 
@@ -2000,6 +1998,11 @@ async function runSearch({rawInput = ui.actionInput.value, seedOnly = false, man
         }
         if (signal.aborted || (battle && battle !== state.visionSearch)) return;
         const {totalFound, foundSeed, foundIndex, bestSpeed} = scan;
+        if (totalFound > 1 && tableSeed) {
+            // Shortening the input can make a previously unique seed ambiguous.
+            searchWindow.tableSeed = null;
+            clearOutputs();
+        }
         ui.seedElapsed.textContent = `${Math.max(1, Math.round(performance.now() - scanStart))} ms`;
         if (bestSpeed) ui.seedSpeed.textContent = `${bestSpeed} (m turns/s)`;
         if (!foundSeed || totalFound !== 1) {
@@ -2023,7 +2026,8 @@ async function runSearch({rawInput = ui.actionInput.value, seedOnly = false, man
             appendLog(`foundTurn=${foundTurn} inputTurns=${inputTurns}`);
         }
         const waitingForAction = scan.matches.length > 0 && scan.matches.every(m => m.foundTurn > m.inputTurns);
-        if (waitingForAction) seedOnly = true;
+        // On Space, generate tactics only for a new, unique advanced estimate.
+        seedOnly = waitingForAction || (seedOnly && (!advanced || sameTable));
         if (seedOnly && !sameTable) {
             // Never label an old table with a newly identified seed.
             searchWindow.tableSeed = null;
