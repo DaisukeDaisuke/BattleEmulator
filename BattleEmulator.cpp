@@ -194,6 +194,7 @@ bool BattleEmulator::PrepareTurn(State& s, Command command, CameraContinuation& 
     }
     boundary(s, trace, "end enemy selection");
     turn.count = 0;
+    int chainTarget = -1, chainLength = 0;
     for (int i = 0; i < count; ++i) {
         auto q = order[i];
         if (!s.players[q.actor].alive() || (fleeParty && q.actor < 2)) continue;
@@ -237,6 +238,16 @@ bool BattleEmulator::PrepareTurn(State& s, Command command, CameraContinuation& 
         boundary(s, trace, "end base damage", q.actor);
         if (attack && !evaded && damage == 0) damage = roll<2>(s, trace, 0x021e81a0);
         if (attack && defend && q.target == 0) damage /= 2;
+        // Test hypothesis only for same-target consecutive damaging attacks in one turn.
+        if (attack && !evaded && damage > 0) {
+            chainLength = q.target == chainTarget ? chainLength + 1 : 1;
+            chainTarget = q.target;
+            if (chainLength == 2) damage = damage * 6 / 5;
+            if (chainLength == 3) damage = damage * 3 / 2;
+        } else {
+            chainTarget = -1;
+            chainLength = 0;
+        }
         record.rawDamage = damage;
         if (evaded) {
             damage = 0;
