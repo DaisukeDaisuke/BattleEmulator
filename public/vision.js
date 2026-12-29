@@ -1012,6 +1012,13 @@
             if (entry?.actionId === candidate.replaces && entry.damage < 0) {
                 entry.actionId = candidate.actionId;
                 entry.detail = candidate.detail;
+                // A failed confusion attack cancels the announced strike;
+                // don't assign the next enemy hit to this pending slot.
+                if (!getDamageChannel(candidate.actionId)) {
+                    clearPendingDamageConfirmation('damage1');
+                    clearPendingDamageConfirmation('damage2');
+                    entry.damage = 0;
+                }
                 updateHistoryDamage(entry.turn, entry.slot - 1, entry.damage);
                 return;
             }

@@ -1136,6 +1136,7 @@ const VisionNew = (() => {
             turnActions:{enemyOdd:turns[0], enemyEven:turns[1] ?? turns[0], ally:1},
             actionFor(text) {
                 if (healPowerUp.test(text)) return null;
+                if (branch === 'gerunikku1_new_arugo' && text.includes('からだがついてゆかず')) return 191;
                 // The blank upper line can read as □― while あのこうげき！
                 // is already visible below. Don't count it first as an enemy hit.
                 text = text.replace(/^[□ー―…。]+(?=あの)/, '');
@@ -1148,6 +1149,23 @@ const VisionNew = (() => {
             setup({register, submit, getBattleState, finishBattle}) {
                 if (branch === 'erugiosu_new_arugo') {
                     erugiosu(this, {register, submit, getBattleState, finishBattle});
+                    return;
+                }
+                if (branch === 'gerunikku1_new_arugo') {
+                    const gone = new Set();
+                    let confused = false;
+                    register(text => {
+                        // The general can fall before either escort. Zaki and
+                        // Zaraki announce a kill differently from physical hits.
+                        const kill = /^(ゲルニック将軍|てっこうまじん[ＡＢAB])(?:をたおした|のいきのねをとめた)/.exec(text);
+                        if (kill) gone.add(kill[1].normalize('NFKC'));
+                        if (gone.size === 3) finishBattle();
+                        if (text.includes('あはこんらんしている')) confused = true;
+                        const id = this.actionFor(text);
+                        if (id == null) return;
+                        submit(confused && id === 53 ? 192 : id);
+                        confused = false;
+                    });
                     return;
                 }
                 register(text => {
@@ -1331,15 +1349,21 @@ const VisionNew = (() => {
     // Two escorts and two Gernick actions. The WASM input uses the three
     // enemy / ally / damage lists, including while a common move is pending.
     registerTextBattle('gerunikku1_new_arugo', [4], [
-        [180,'かばう',/かばう|かばった|かばっている/], [181,'かぶと割り',/かぶと[割わ]り/,true],
+        [21,'みとれる',/はあに[み果見□]とれている/],
+        [180,'かばう',/かばう|かばった|かばっている/], [181,'かぶと割り',/かぶと[割わ連]り/,true],
         [182,'もろば斬り',/もろば(?:斬|ぎ)り/,true], [173,'スクルト','スクルトを'],
         [183,'メラミ','メラミを',true], [184,'バギマ','バギマを',true],
-        [185,'ぶきみなひかり','ぶきみなひかり'], [186,'メダパニ','メダパニを'],
+        [185,'ぶきみなひかり',/ぶきみな(?:ひかり|閃光)/], [186,'メダパニ','メダパニを'],
         [194,'マホカンタ','マホカンタを']
-    ], [...lateAlly, [38,'大ぼうぎょ','大ぼうぎょ'], defend, [26,'ホイミ','ホイミを'],
-        [45,'一閃づき',/一閃づき|いっせんづき/], [69,'けものづき','けものづき'],
+    ], [...lateAlly, [38,'大ぼうぎょ',/こうげきにそなえ身がまえている|大ぼうぎょ/], defend, [26,'ホイミ','ホイミを'],
+        [45,'一閃づき',/一閃づき|いっせんづき|あのねらいすました突き/], [69,'けものづき','けものづき'],
         [70,'きゅうしょづき','きゅうしょづき'], [71,'ザキ','ザキを'], [72,'ザラキ','ザラキを']
     ], true);
+    const gernick = getBoss({branch:'gerunikku1_new_arugo'});
+    gernick.groupBattle = true;
+    gernick.phrases.push('ぶきみなひかり');
+    gernick.actions[191] = {names:{ja:'混乱・攻撃失敗（あ）'}, ally:true, damage:false, replaces:25};
+    gernick.actions[192] = {names:{ja:'混乱・逃走失敗（あ）'}, ally:true, damage:false};
 
     registerTextBattle('ganasadai1_new_arugo', [1,2], [kafrizz, disruptive,
         [170,'光のタマ','光のタマ','total',{allowSingle:true}], [171,'しんくう波','しんくう波',true]
@@ -1729,7 +1753,7 @@ const VisionNew = (() => {
             if (stable && text && key === shown && lastAction != null) lastActionAt = time;
             // Keep the finished history visible without appending actions from
             // unrelated encounters while waiting for the next boss entrance.
-            if (stable && selectBattle && profile?.bossName && text.includes(profile.bossName+'をたおした')) defeated = true;
+            if (stable && selectBattle && profile?.bossName && !profile.groupBattle && text.includes(profile.bossName+'をたおした')) defeated = true;
             if (stable && !defeated && key !== shown) {
                 shown = key;
                 if (text && !candidate) {
