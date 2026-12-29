@@ -45,6 +45,12 @@ int firstEnemy(const BE::State& s) {
     return -1;
 }
 
+// 021EB858: these enemies roll both the chance and duration, even on failure.
+void rageCheck(BE::State& s, bool trace) {
+    skip(s, trace, 0x021eb8c8);
+    skip(s, trace, 0x021eb8f0);
+}
+
 int guestTarget(const BE::State& s) {
     // 021F954C: all three encounter enemies are guaranteed killable by the
     // estimated guest attack. Within that class, prefer greatest current HP;
@@ -131,7 +137,8 @@ bool BattleEmulator::InitializeBattle(State& state, int initialPosition) {
     if (initialPosition < 1 || initialPosition >= 6500) return false;
     state = {};
     state.position = initialPosition;
-    state.players = {{{20,20,16,14,8,6,6,1,200,2}, {70,70,47,51,0,84,84,20,200,0},
+    // Both allies have 2% evasion (021587B0); a dodge skips the shield roll.
+    state.players = {{{20,20,16,14,8,6,6,1,200,2}, {70,70,47,51,0,84,84,20,200,2},
                       {8,8,10,7,7,2,2,1,0,0}, {10,10,12,9,10,2,2,1,0,0}, {8,8,10,7,7,2,2,1,0,0}}};
     camera::BindRuntimeState(&state.cameraRuntime);
     const bool ok = resetCamera();
@@ -245,9 +252,7 @@ bool BattleEmulator::PrepareTurn(State& s, Command command, CameraContinuation& 
                 const bool crossedHalf = enemy.hp * 2 >= enemy.maxHp && afterHp * 2 < enemy.maxHp;
                 const bool crossedQuarter = enemy.hp * 2 < enemy.maxHp &&
                     enemy.hp * 4 >= enemy.maxHp && afterHp * 4 < enemy.maxHp;
-                if (crossedHalf || crossedQuarter) {
-                    skip(s, trace, 0x021eb8c8); skip(s, trace, 0x021eb8f0);
-                }
+                if (crossedHalf || crossedQuarter) rageCheck(s, trace);
             }
             if (damage > 0) { skip(s, trace, 0x02158ac4); skip(s, trace, 0x021e54fc); }
             // This encounter's level-1 hero does not enter the charge rolls;
@@ -256,21 +261,26 @@ bool BattleEmulator::PrepareTurn(State& s, Command command, CameraContinuation& 
             // (fresh 0x0822b3, turn 2: rescue #168 -> charge #169).
             if (q.target == 1) skip(s, trace, 0x021ed7a8);
             Player::reduceHp(s.players[q.target], damage);
-            // Last-enemy lethal hit exits before outgoing coup charge:
-            // fresh 0x3a259d T3, e54fc #345 -> freecam #346, no edaf4.
-            if (q.actor == 1 && firstEnemy(s) >= 0) skip(s, trace, 0x021edaf4);
         } else if (heal) {
             skip(s, trace, 0x021e54fc);
-            for (int enemy = 2; enemy < 5; ++enemy) if (s.players[enemy].alive()) {
-                skip(s, trace, 0x021eb8c8); skip(s, trace, 0x021eb8f0);
-            }
-            skip(s, trace, 0x021edaf4);
             Player::heal(s.players[q.target], damage);
         } else {
             if (damage > 0) skip(s, trace, 0x021e54fc);
             damage = 0;
             if (q.action == FLEE_ENEMY) s.players[q.actor].escaped = true;
         }
+        // 021ED9C8: ally criticals trigger a separate rage check for each
+        // remaining enemy, after HP loss and before the guest's charge roll.
+        // Hoimi's own trigger is independent of the critical flag.
+        if (q.actor < FIRST_ENEMY && (heal || critical)) {
+            for (int enemy = FIRST_ENEMY; enemy < ACTOR_COUNT; ++enemy) {
+                if (!s.players[enemy].alive()) continue;
+                if (heal) rageCheck(s, trace);
+                if (critical) rageCheck(s, trace);
+            }
+        }
+        // Last-enemy lethal hits exit before outgoing coup charge.
+        if (q.actor == 1 && firstEnemy(s) >= 0) skip(s, trace, 0x021edaf4);
         boundary(s, trace, "end FUN_021ebd9c_ct", q.actor);
         s.heroDead = !s.players[0].alive();
         s.finished = s.heroDead || firstEnemy(s) < 0;
