@@ -831,6 +831,11 @@ public:
         std::vector<PendingPrefix> deferred;
         deferred.push_back({root, 0});
         std::vector<Outcome> prefixOutcomes;
+        // A measured turn does not reveal its final camera. Allow a full
+        // actor × param5 expansion per history without widening the move beam.
+        const bool measured = !limits.observedActions.empty() || !limits.observedDamages.empty();
+        const int cameraChoices = measured ? std::max(1, 2 * root.state.cameraRuntime.presentationActorCount) : 1;
+        const std::size_t rootCapacity = std::min(4096, limits.maxBeamWidth * cameraChoices);
         bool rootCoverageComplete = true;
         while (!deferred.empty()) {
             // A zero budget is the existing DEBUG2 root-only inspection mode.
@@ -853,7 +858,7 @@ public:
                 }
                 // Limit only the already-observation-matched SEARCH roots.
                 // This is never a seed rejection; incomplete coverage is explicit.
-                if (roots.size() >= static_cast<std::size_t>(limits.maxBeamWidth)) {
+                if (roots.size() >= rootCapacity) {
                     rootCoverageComplete = false;
                     out.capacityLimited = true;
                     break;
