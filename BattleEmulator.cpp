@@ -1219,7 +1219,17 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                                 actionTargets[presentationActionIndex] = battleActorRefs[presentationTarget];
                             }
                             traceBoundary("end FUN_021ebd9c_ct");
-                            addResult(action, basedamage, false);
+                            // JPN func_ov025_021ed634 displays the integer mean over
+                            // distinct targets with positive damage, not over strikes.
+                            int displayedDamage = basedamage;
+                            if (action == MULTITHRUST) {
+                                int recipients = 0;
+                                for (int enemy = 1; enemy <= 3; ++enemy) {
+                                    if (multithrustDamageByTarget[enemy] > 0) ++recipients;
+                                }
+                                if (recipients > 1) displayedDamage /= recipients;
+                            }
+                            addResult(action, displayedDamage, false);
                             if (isHealingAction(action)) {
                                 Player::heal(players[0], basedamage);
                             } else if (action == MULTITHRUST) {
@@ -1227,7 +1237,7 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                                     Player::reduceHp(players[enemy], multithrustDamageByTarget[enemy]);
                                 }
                                 if (mode != -1 && mode != -2) {
-                                    const int validation = validateDamage(basedamage, action, false);
+                                    const int validation = validateDamage(displayedDamage, action, false);
                                     if (validation != 0) return validation > 0;
                                 }
                             } else if (target >= 1 && target <= 3) {
