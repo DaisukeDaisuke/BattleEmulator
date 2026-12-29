@@ -68,13 +68,13 @@ int guestAction(BE::State& s, int& target, bool trace) {
     skip(s, trace, 0x021f88ac, 21); // Even inclusive [0,0]/[100,100] ranges consume.
     skip(s, trace, 0x021f88d0);
     // ROM tactics 3 -> 021F8BC4; context+124 is float 0.6. For HP20/70,
-    // the exact integer partition is <=12 / <=42. This is not a random heal
+    // test a strict HP < 60% partition. This is not a random heal
     // chance, and the 44 random draws above must still be consumed.
     int lowest = -1;
     if (s.players[1].mp >= 2) {
         for (int i = 0; i < 2; ++i) {
             const auto& a = s.players[i];
-            if (!a.alive() || a.hp * 5 > a.maxHp * 3) continue;
+            if (!a.alive() || a.hp * 5 >= a.maxHp * 3) continue;
             if (lowest < 0 || a.hp * s.players[lowest].maxHp < s.players[lowest].hp * a.maxHp) lowest = i;
         }
     }
