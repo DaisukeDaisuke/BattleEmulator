@@ -1895,7 +1895,22 @@ inline constexpr std::int32_t kCameraActorWorldBound = INT32_C(0x6000);
         if (!RestoreAllPresentationActorsToBaseBattleWorld()) return false;
     }
     if ((modeMask & UINT8_C(0x0c)) != 0) {
+        // Helm Splitter (membership mode 2) places the solo victim for
+        // the impact. Its next 021E1E50 lookup stays in the battle-space
+        // cell, not the presentation cell picked by 0216964C.
+        auto& state = ThreadContext();
+        const auto index = FindPresentationActorIndex(targetId);
+        const bool keepTargetCell = modeMask == UINT8_C(0x04)
+            && tracking.source == TriggerSource::actor_membership
+            && targetScope == TargetScope::single && targetId == 0
+            && index < state.presentationActorCount;
+        const auto x = keepTargetCell ? detail::BattleWorldX(state.presentationActors[index]) : 0;
+        const auto z = keepTargetCell ? detail::BattleWorldZ(state.presentationActors[index]) : 0;
         if (!ResetAllPresentationActorsForCameraPlacement()) return false;
+        if (keepTargetCell) {
+            state.presentationActors[index].battleWorldX = x;
+            state.presentationActors[index].battleWorldZ = z;
+        }
     }
 
     // Mode 3 is not just a formation reset: 021E7398 -> 021DF874 centers

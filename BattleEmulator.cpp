@@ -898,6 +898,12 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
         }
 
 
+        // A confusion message describes the outcome, not a selectable
+        // command. Never let a healthy hero execute it from a transcript.
+        const int observedConfusion = actionTable == CONFUSION_FAILED_ATTACK || actionTable == CONFUSION_FAILED_FLEE
+            ? actionTable : -1;
+        if (observedConfusion != -1) actionTable = ATTACK_ALLY;
+
         //途中で解除してもいいように2回チェックする
         if (players[0].sleeping) {
             actionTable = SLEEPING;
@@ -1184,6 +1190,8 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                                 }
                             }
 
+                            if (observedConfusion != -1 && action != observedConfusion && mode != -1 && mode != -2)
+                                return false;
                             int target = primaryHeroTarget();
                             if (target < 0) return false;
                             const int presentationTarget = target;
@@ -1329,7 +1337,14 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                             traceBoundary("end FUN_021594bc");
                             break;
                         }
-                        const EnemySelection selection = plannedIron[actor];
+                        EnemySelection selection = plannedIron[actor];
+                        // The planned Kabuff group can be killed before the cast.
+                        // With only the caster left, the ROM resolves it to self
+                        // without another group roll (021ef980).
+                        if (selection.action == KABUFF && !Player::isPlayerAlive(players[selection.target]) &&
+                            !Player::isPlayerAlive(players[2]) && !Player::isPlayerAlive(players[4 - actor])) {
+                            selection.target = actor;
+                        }
                         traceBoundary("end FUN_02158dfc");
                         traceBoundary("start FUN_021ebd9c_ct");
                         const int basedamage = callAttackFun(selection.action, position, players, actor,
@@ -1940,7 +1955,12 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player (&players)[4
                     }
                 }
             }
-            (*position)++; // max:100, lr: 0x021edaf4
+            // Zaki/Zaraki can charge the caster even on a kill. An active
+            // charge skips this roll entirely. RandInt(100), lr: 0x021edaf4.
+            if (!players[attacker].specialCharge && lcg::getPercent<100>(position) < 1) {
+                players[attacker].specialCharge = true;
+                players[attacker].specialChargeTurn = SpecialChargeTurns;
+            }
             resetCombo(NowState);
             break;
         }
@@ -2963,16 +2983,13 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player (&players)[4
             // Base success 25.0 * this player's confusion resistance multiplier 0.75,
             // rounded by +0.5 then truncation in FUN_021581f8 => 19.
             // RandInt(100), lr: 0x02157f58.
-            if (lcg::getPercent<100>(position) < 19) {
-                // SHTでも判定RNGと成功側の後続処理は通常通り消費するが、
-                // 状態異常そのものは付与しない。既存状態を強制解除もしない。
-                if (players[defender].TensionLevel != 4) {
-                    players[defender].confused = true;
-                    players[defender].confusionTurns = 3;
-                    // メダパニ成立時は、そのターンに選択済みの「ぼうぎょ」を解除する。
-                    // seed 0x1A 実測: 後続の通常攻撃は raw physical damage 5 のまま通る。
-                    players[defender].defence = 1.0;
-                }
+            // SHT still consumes the resistance roll, but a resisted spell
+            // skips the entire success path, including the dummy damage rolls.
+            if (lcg::getPercent<100>(position) < 19 && players[defender].TensionLevel != 4) {
+                players[defender].confused = true;
+                players[defender].confusionTurns = 3;
+                // メダパニ成立時は、そのターンに選択済みの「ぼうぎょ」を解除する。
+                players[defender].defence = 1.0;
                 baseDamage = FUN_0207564c(position, players[attacker].atk, players[defender].def);
                 if (baseDamage == 0) {
                     baseDamage = lcg::getPercent<2>(position); // lr: 0x021e81a0
@@ -3207,11 +3224,11 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player (&players)[4
                 }
 
                 tmp *= HeroSpearLightningMultiplier(players, attacker, defender);
-                if (!players[0].paralysis && !players[0].sleeping && !players[0].inactive) {
+                // The 0/1 roll (021e81a0) bypasses guarding, not SHT.
+                if (!defenseFlag && !players[0].paralysis && !players[0].sleeping && !players[0].inactive) {
                     tmp *= players[defender].defence;
                 }
-                baseDamage = static_cast<int>((tmp));
-
+                baseDamage = static_cast<int>(tmp);
 
                 if (baseDamage != 0 && (Id & 0xffff) == BattleEmulator::HELM_SPLITTER) {
                     // 実ROM順序: final damage -> 防御低下判定 -> 被ダメージ状態解除 -> 共通後処理。
@@ -3270,7 +3287,7 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player (&players)[4
             (*position)++; //回避
             baseDamage = FUN_0207564c(position, players[attacker].defaultATK, players[attacker].def);
             if (baseDamage == 0) {
-                baseDamage = lcg::getPercent<100>(position);
+                baseDamage = lcg::getPercent<2>(position); // lr: 0x021e81a0
             }
             if (baseDamage != 0) {
                 (*position)++; //不明 0x021e54fc

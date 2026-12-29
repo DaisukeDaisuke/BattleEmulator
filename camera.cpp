@@ -144,7 +144,11 @@ inline void AssertCameraMapping(const int action) noexcept {
         if (targetId == kInvalidBattleActor) continue;
         const std::size_t actorSlot = FindPresentationActorIndex(actorId);
         if (actorSlot >= state.presentationActorCount) continue;
-        state.presentationActors[actorSlot].cachedTargetId = static_cast<std::uint8_t>(targetId);
+        // Double-Edged Slash is followed by a 0x3ae self record. The
+        // preloaded target (021E206C) sees that last record, while the
+        // attack's own selector still targets the victim.
+        const auto lastTarget = actions[index] == BattleEmulator::DOUBLE_EDGED_SLASH ? actorId : targetId;
+        state.presentationActors[actorSlot].cachedTargetId = static_cast<std::uint8_t>(lastTarget);
     }
     return true;
 }
@@ -807,13 +811,6 @@ void camera::Main(int *position, const int32_t *actions, const BattleActorRef *a
                 onFreeCameraMove(position, after, runtimeDecision.param5 ? 1 : 0, NowState,
                                  traceBoundaries);
             }
-            if (hasPresentationSetup && actionMetadata != nullptr) {
-                (void)ApplyMinedCameraPlacementBounds(
-                    actionMetadata->dq9ActionId,
-                    runtimeActorId,
-                    runtimeTargetId
-                );
-            }
             if (runtimeReady) {
                 (void)CommitActionProgressRaw(
                     i,
@@ -832,6 +829,25 @@ void camera::Main(int *position, const int32_t *actions, const BattleActorRef *a
                 );
             }
             (void)CompleteActionPresentation(runtimeActorId, i, runtimeDecision);
+            if (hasPresentationSetup && actionMetadata != nullptr) {
+                // 021DC1D4 advances the participants before the two Zaki
+                // placements. The stationary target also takes its cell
+                // transform on a shot. Clamping it in 0216F62C resets the
+                // caster's auxiliary node before the next selector.
+                if (runtimeDecision.callFreeCamera) {
+                    const auto slot = FindPresentationActorIndex(runtimeTargetId);
+                    auto& state = ThreadContext();
+                    if (slot < state.presentationActorCount) {
+                        auto& target = state.presentationActors[slot];
+                        target.battleWorldKnown = true;
+                        target.battleWorldX = target.worldX;
+                        target.battleWorldZ = target.worldZ;
+                        state.nearestNodeCache[slot] = {};
+                    }
+                }
+                (void)ApplyMinedCameraPlacementBounds(
+                    actionMetadata->dq9ActionId, runtimeActorId, runtimeTargetId);
+            }
             processSlot1CleanupPresentationRecord(i, runtimeActorId);
             if (actionMetadata != nullptr) {
                 (void)ApplyKnownRosterField4PostActionCompatibility(
@@ -871,7 +887,10 @@ void camera::Main(int *position, const int32_t *actions, const BattleActorRef *a
                            std::cout << "TRACE rng lr=0x0216f0e4 max=8 consume=" << *position << '\n');
             (*position)++; // lr: 0x0216f0e4, max: 8
         }
-        if (hasPresentationSetup && actionMetadata != nullptr) {
+        // A group spell can be the first record with no current route.
+        // Its mode-3 placement still runs before the next target lookup.
+        if (runtimeReady && hasActionMetadata && (hasPresentationSetup ||
+                actionMetadata->targetScope == TargetScope::group)) {
             (void)ApplyBactOpcode4fPostTrackingEffects(
                 trackingCameraDecision, actionMetadata->targetScope, runtimeTargetId
             );
