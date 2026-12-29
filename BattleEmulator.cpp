@@ -900,7 +900,8 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
 
         // A confusion message describes the outcome, not a selectable
         // command. Never let a healthy hero execute it from a transcript.
-        const int observedConfusion = actionTable == CONFUSION_FAILED_ATTACK || actionTable == CONFUSION_FAILED_FLEE
+        const int observedConfusion = actionTable == CONFUSION_CANT_DECIDE ||
+            actionTable == CONFUSION_FAILED_ATTACK || actionTable == CONFUSION_FAILED_FLEE
             ? actionTable : -1;
         if (observedConfusion != -1) actionTable = ATTACK_ALLY;
 
@@ -1338,11 +1339,10 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                             break;
                         }
                         EnemySelection selection = plannedIron[actor];
-                        // The planned Kabuff group can be killed before the cast.
-                        // With only the caster left, the ROM resolves it to self
-                        // without another group roll (021ef980).
-                        if (selection.action == KABUFF && !Player::isPlayerAlive(players[selection.target]) &&
-                            !Player::isPlayerAlive(players[2]) && !Player::isPlayerAlive(players[4 - actor])) {
+                        // An empty ally group falls back to the caster's group (scope 4,
+                        // CollectEnemyActionTargets_ov000_02154a04), without rerolling.
+                        // Each escort is a separate group even while the general is alive.
+                        if (selection.action == KABUFF && !Player::isPlayerAlive(players[selection.target])) {
                             selection.target = actor;
                         }
                         traceBoundary("end FUN_02158dfc");
@@ -2964,12 +2964,11 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player (&players)[4
                     (*position)++; // lr: 0x021e54fc
                 }
             }
-            // 0x021ed7a8 uses the same defender-state gate as the other enemy
-            // post-effect charge checks. Fresh ROM seed 0x00E176 confirms that
-            // a successful zero-damage Eerie Light still reaches this gate, while
-            // a later failed Eerie Light skips it once the defender is ineligible.
-            process7A8(position, baseDamage, players, defender);
+            // 021ed7a8 checks the target's actual HP. The physical helper above
+            // controls 021e54fc, but a status effect deals no HP damage and
+            // contributes zero to the charge calculation (ov024_021eb5d0).
             baseDamage = 0;
+            process7A8(position, baseDamage, players, defender);
             resetCombo(NowState);
             break;
         case BattleEmulator::GERUNIKKU_MEDAPANI:
