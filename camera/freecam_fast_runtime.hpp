@@ -1624,6 +1624,20 @@ inline void SetTargetRecord02161720ActorId(const std::uint16_t actorId) noexcept
     return true;
 }
 
+// 021DC628 -> 02169514 -> 0204AC20 switches every participant to
+// presentation space, even a stationary target. No cells or routes change.
+inline void SyncFreeCameraBattleWorlds() noexcept {
+    auto& state = ThreadContext();
+    for (std::size_t i = 0; i < state.presentationActorCount; ++i) {
+        auto& actor = state.presentationActors[i];
+        actor.presentationFlags = (actor.presentationFlags & ~UINT32_C(0x22)) | UINT32_C(1);
+        actor.battleWorldKnown = true;
+        actor.battleWorldX = actor.worldX;
+        actor.battleWorldZ = actor.worldZ;
+        state.nearestNodeCache[i] = {};
+    }
+}
+
 inline constexpr std::int32_t kCameraActorWorldBound = INT32_C(0x6000);
 
 // Before overlay_d_00:0216F62C checks the camera-placement bounds, a
@@ -1846,31 +1860,44 @@ inline constexpr std::int32_t kCameraActorWorldBound = INT32_C(0x6000);
         }
     }
 
-    // Fresh ROM seed 0x2D6A91, turn 2 action 1 (ordinary C0 attack) proves
-    // that action completion copies the current target presentation X/Z to
-    // battle actor +0x44/+0x4C before action 2 setup. Keep Y untouched here:
-    // the camera nearest-node consumer reads only +0x44/+0x4C.
-    // A suppressed selector does not place the target. In particular, the
-    // stationary caster's fallback attack shares common ID 1 but leaves the
-    // hero near the base transform. Copying the cell here changes the next
-    // 021E1E50 conflict pivot even though no movement took place.
-    if (ordinaryAttackCompletesNonActorRoutes && triggerDecision.callFreeCamera) {
-        const std::size_t targetIndex = FindPresentationActorIndex(state.previousAction.targetId);
-        if (targetIndex < state.presentationActorCount) {
-            auto& target = state.presentationActors[targetIndex];
-            target.battleWorldKnown = true;
-            target.battleWorldX = target.worldX;
-            target.battleWorldZ = target.worldZ;
-            state.nearestNodeCache[targetIndex] = {};
-        }
-    }
-
     // Fresh live-ROM seed 0x2D7A91, turn 3, DQ9 0x009B proves that
     // future participants may receive temporary goals (C0 56->55, C2 68->61)
     // without committing those goals to start nodes when the action completes.
     // Only the executing actor's completed route belongs to this lifecycle;
     // coordinated future-participant goals remain provisional for the next setup.
     return CommitCurrentRouteEnd(actorId);
+}
+
+// JPN 021E7254..021E7350 (v4 func_ov025_021e6cf4). Sample the direction
+// at impact, before 0216964C resolves reserved cells. Round the two signed
+// products separately: their results need not be exact opposites.
+[[nodiscard]] inline bool PlaceBattlePair(const std::size_t source, const std::size_t target) noexcept {
+    auto& state = ThreadContext();
+    auto& a = state.presentationActors[source];
+    auto& b = state.presentationActors[target];
+    const auto* route = FindCurrentRoute(a.actorId);
+    const auto from = route && route->count >= 2
+        ? detail::kPresentationNodePositions[route->nodes[route->count - 1]]
+        : detail::PresentationNodePosition{detail::BattleWorldX(a), detail::BattleWorldZ(a), true};
+    const std::int64_t dx = detail::BattleWorldX(b) - from.x;
+    const std::int64_t dz = detail::BattleWorldZ(b) - from.z;
+    const auto squared = static_cast<std::uint64_t>(dx * dx + dz * dz);
+    // Vector3fix_Normalize: NDS integer divider and square-root unit.
+    const auto scale = squared == 0 ? INT64_C(0) : static_cast<std::int64_t>(
+        ((UINT64_C(1) << 56) / squared) * detail::IntegerSquareRoot(squared * 4));
+    const auto ux = (scale * dx + (INT64_C(1) << 44)) >> 45;
+    const auto uz = squared == 0 ? 4096 : (scale * dz + (INT64_C(1) << 44)) >> 45;
+    const int half = (0x6000 + a.battleRadius / 2 + b.battleRadius / 2) / 2;
+    if (!ResetAllPresentationActorsForCameraPlacement()) return false;
+    const auto place = [&](auto& actor, int distance) {
+        actor.battleWorldKnown = true;
+        actor.battleWorldX = static_cast<std::int32_t>((ux * distance + 2048) >> 12);
+        actor.battleWorldY = 0xcc;
+        actor.battleWorldZ = static_cast<std::int32_t>((uz * distance + 2048) >> 12);
+    };
+    place(a, -half);
+    place(b, half);
+    return true;
 }
 
 // overlay_d_25:021E71A4 opcode 0x4F mode2 calls 0216964C at 021E732C
@@ -1882,7 +1909,8 @@ inline constexpr std::int32_t kCameraActorWorldBound = INT32_C(0x6000);
 [[nodiscard]] inline bool ApplyBactOpcode4fPostTrackingEffects(
     const TrackingCameraDecision& tracking,
     const TargetScope targetScope,
-    const std::uint16_t targetId
+    const std::uint16_t targetId,
+    const std::uint16_t actorId = kInvalidBattleActor
 ) noexcept {
     const std::uint8_t modeMask = tracking.bactOpcode4fModeMask;
     // The executed 0x4F instruction belongs to the presentation program that
@@ -1894,23 +1922,15 @@ inline constexpr std::int32_t kCameraActorWorldBound = INT32_C(0x6000);
     if ((modeMask & UINT8_C(0x01)) != 0) {
         if (!RestoreAllPresentationActorsToBaseBattleWorld()) return false;
     }
+    if (modeMask == UINT8_C(0x04) && targetScope == TargetScope::single) {
+        const auto source = FindPresentationActorIndex(actorId);
+        const auto target = FindPresentationActorIndex(targetId);
+        const auto count = ThreadContext().presentationActorCount;
+        if (source >= count || target >= count) return true;
+        return PlaceBattlePair(source, target);
+    }
     if ((modeMask & UINT8_C(0x0c)) != 0) {
-        // Helm Splitter (membership mode 2) places the solo victim for
-        // the impact. Its next 021E1E50 lookup stays in the battle-space
-        // cell, not the presentation cell picked by 0216964C.
-        auto& state = ThreadContext();
-        const auto index = FindPresentationActorIndex(targetId);
-        const bool keepTargetCell = modeMask == UINT8_C(0x04)
-            && tracking.source == TriggerSource::actor_membership
-            && targetScope == TargetScope::single && targetId == 0
-            && index < state.presentationActorCount;
-        const auto x = keepTargetCell ? detail::BattleWorldX(state.presentationActors[index]) : 0;
-        const auto z = keepTargetCell ? detail::BattleWorldZ(state.presentationActors[index]) : 0;
         if (!ResetAllPresentationActorsForCameraPlacement()) return false;
-        if (keepTargetCell) {
-            state.presentationActors[index].battleWorldX = x;
-            state.presentationActors[index].battleWorldZ = z;
-        }
     }
 
     // Mode 3 is not just a formation reset: 021E7398 -> 021DF874 centers

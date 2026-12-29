@@ -163,6 +163,9 @@ private:
     }
 
 public:
+    // Hero combat stats +0x3e attribute table, after equipment resistance.
+    static constexpr int confusionSusceptibilityPercent = 75;
+
     /**
      * 与えられたダメージ値に基づき属性ごとのダメージ軽減を適用します。
      *

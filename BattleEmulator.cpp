@@ -2980,16 +2980,15 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player (&players)[4
             (*position)++; // RandIntRange(6,8), lr: 0x021613b0
             (*position)++; // 0x021ec6f8
             (*position)++; // 0x02158584
-            // Base success 25.0 * this player's confusion resistance multiplier 0.75,
-            // rounded by +0.5 then truncation in FUN_021581f8 => 19.
-            // RandInt(100), lr: 0x02157f58.
-            // SHT still consumes the resistance roll, but a resisted spell
-            // skips the entire success path, including the dummy damage rolls.
-            if (lcg::getPercent<100>(position) < 19 && players[defender].TensionLevel != 4) {
-                players[defender].confused = true;
-                players[defender].confusionTurns = 3;
-                // メダパニ成立時は、そのターンに選択済みの「ぼうぎょ」を解除する。
-                players[defender].defence = 1.0;
+            // JPN 021581F8..02158258: round(25 * susceptibility), not
+            // a fixed threshold across saves. The roll precedes SHT immunity.
+            if (lcg::getPercent<100>(position) < (25 * Equipments::confusionSusceptibilityPercent + 50) / 100) {
+                if (players[defender].TensionLevel != 4) {
+                    players[defender].confused = true;
+                    players[defender].confusionTurns = 3;
+                    // メダパニ成立時は、そのターンに選択済みの「ぼうぎょ」を解除する。
+                    players[defender].defence = 1.0;
+                }
                 baseDamage = FUN_0207564c(position, players[attacker].atk, players[defender].def);
                 if (baseDamage == 0) {
                     baseDamage = lcg::getPercent<2>(position); // lr: 0x021e81a0

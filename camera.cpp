@@ -166,8 +166,10 @@ inline void AssertCameraMapping(const int action) noexcept {
     using namespace dq9::freecam::fast;
     // FUN_02163F68 gates 021E08BC goal setup with the ROM-mined
     // actdata +0x14 high nibble: only scope codes 2 and 5 enter it.
-    if (currentAction.targetScope == TargetScope::all_on_side) {
-        // FUN_02163F68 does not enter 021E08BC for scope 3. The action still
+    if (currentAction.targetScope == TargetScope::all_on_side
+        || currentAction.targetScope == TargetScope::group) {
+        // 021E0930 skips goal setup for scopes 3 and 4. Do not plan a
+        // route from unset goals (0xff) for a leading group spell. It still
         // owns a presentation record, so lack of single-target goal setup must
         // not suppress CommitActionProgressRaw / slot-1 cleanup later.
         return true;
@@ -825,26 +827,13 @@ void camera::Main(int *position, const int32_t *actions, const BattleActorRef *a
             }
             if (hasPresentationSetup && actionMetadata != nullptr) {
                 (void)ApplyBactOpcode4fPostTrackingEffects(
-                    trackingCameraDecision, actionMetadata->targetScope, runtimeTargetId
+                    trackingCameraDecision, actionMetadata->targetScope, runtimeTargetId, runtimeActorId
                 );
             }
             (void)CompleteActionPresentation(runtimeActorId, i, runtimeDecision);
             if (hasPresentationSetup && actionMetadata != nullptr) {
-                // 021DC1D4 advances the participants before the two Zaki
-                // placements. The stationary target also takes its cell
-                // transform on a shot. Clamping it in 0216F62C resets the
-                // caster's auxiliary node before the next selector.
-                if (runtimeDecision.callFreeCamera) {
-                    const auto slot = FindPresentationActorIndex(runtimeTargetId);
-                    auto& state = ThreadContext();
-                    if (slot < state.presentationActorCount) {
-                        auto& target = state.presentationActors[slot];
-                        target.battleWorldKnown = true;
-                        target.battleWorldX = target.worldX;
-                        target.battleWorldZ = target.worldZ;
-                        state.nearestNodeCache[slot] = {};
-                    }
-                }
+                // 021DC1D4 places participants before Zaki's bounds checks.
+                if (runtimeDecision.callFreeCamera) SyncFreeCameraBattleWorlds();
                 (void)ApplyMinedCameraPlacementBounds(
                     actionMetadata->dq9ActionId, runtimeActorId, runtimeTargetId);
             }
@@ -870,6 +859,7 @@ void camera::Main(int *position, const int32_t *actions, const BattleActorRef *a
             AssertCameraMapping(after);
             onFreeCameraMove(position, after, preemptive ? 1 : 0, NowState, traceBoundaries);
         }
+        if (hasRuntimeDecision && runtimeDecision.callFreeCamera) SyncFreeCameraBattleWorlds();
         if (hasPresentationSetup && actionMetadata != nullptr) {
             (void)ApplyMinedCameraPlacementBounds(
                 actionMetadata->dq9ActionId,
@@ -887,12 +877,9 @@ void camera::Main(int *position, const int32_t *actions, const BattleActorRef *a
                            std::cout << "TRACE rng lr=0x0216f0e4 max=8 consume=" << *position << '\n');
             (*position)++; // lr: 0x0216f0e4, max: 8
         }
-        // A group spell can be the first record with no current route.
-        // Its mode-3 placement still runs before the next target lookup.
-        if (runtimeReady && hasActionMetadata && (hasPresentationSetup ||
-                actionMetadata->targetScope == TargetScope::group)) {
+        if (hasPresentationSetup && actionMetadata != nullptr) {
             (void)ApplyBactOpcode4fPostTrackingEffects(
-                trackingCameraDecision, actionMetadata->targetScope, runtimeTargetId
+                trackingCameraDecision, actionMetadata->targetScope, runtimeTargetId, runtimeActorId
             );
         }
         if (after != BattleEmulator::ATTACK_ALLY) {//味方の攻撃→上空だとフリーカメラが特異点の挙動する
