@@ -447,6 +447,8 @@ const VisionNew = (() => {
         const ids=s=>Array.from(s,c=>dict.idx.get(c));
         const digits=ids('０１２３４５６７８９'), suffix=ids('のダメージ'), total=ids('合計');
         if (![...digits,...suffix,...total].every(Number.isInteger)) return ()=>null;
+        // Multi-hit results use 合計 for one recipient and 平均 for several.
+        const prefixes=[total,ids('平均')].filter(pair=>pair.every(Number.isInteger));
         const offsets=[0,21,33,45,57];
         return ({cols,glyphs},contrast)=>{
             const anchors=new Map();
@@ -457,13 +459,14 @@ const VisionNew = (() => {
                 anchors.set(x,(anchors.get(x)||0)+1);
             }
             const at=(x,i)=>dict.nearest(cols,x,inkAt(cols,x),[i])?.iou || 0;
+            const grouped=left=>left>=24 && prefixes.some(([a,b])=>at(left-24,a)>.7 && at(left-12,b)>.7);
             for (const [x,votes] of anchors) {
                 if (votes<3 || x<12 || x+69>cols.length) continue;
                 const fit=suffix.map((i,j)=>at(x+offsets[j],i));
                 if (fit.filter(v=>v>=.65).length<4 || fit.reduce((a,b)=>a+b,0)<3.6) continue;
                 let value='', left=x, valid=true;
                 while (left>=12 && value.length<4) {
-                    if (left>=24 && at(left-24,total[0])>.7 && at(left-12,total[1])>.7) break;
+                    if (grouped(left)) break;
                     const col=left-12, count=inkAt(cols,col);
                     if (count<3) break;
                     const first=dict.nearest(cols,col,count,digits);
@@ -486,7 +489,7 @@ const VisionNew = (() => {
                     left=col;
                 }
                 if (!valid || !value || /^0\d/.test(value)) continue;
-                const sum=left>=24 && at(left-24,total[0])>.7 && at(left-12,total[1])>.7;
+                const sum=grouped(left);
                 if (!sum && left>=12 && inkAt(cols,left-12)>2) continue;
                 return {value:Number(value),sum,left,x};
             }
@@ -802,6 +805,8 @@ const VisionNew = (() => {
  "人": "000001000011001210122100000120000002",
  "像": "001000122222022111222222223333133121",
  "合": "001000012033022022112022022022002022",
+ "平": "100100212200200200222322201200211200",
+ "均": "001001123231002100131011020111022223",
  "呪": "022220032230122012202210202222122013",
  "士": "001000002002002002123223002002002001",
  "大": "010001020011021210132100020120020002",
