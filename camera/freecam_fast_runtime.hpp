@@ -6,6 +6,7 @@
 #include <span>
 
 #include "freecam_actor.hpp"
+#include "freecam_bact_order_generated.hpp"
 #include "freecam_fast_generated.hpp"
 #include "freecam_route.hpp"
 #include "freecam_setup.hpp"
@@ -613,6 +614,7 @@ struct TrackingCameraDecision {
     TriggerSource source{TriggerSource::none};
     std::uint16_t rngCount{};
     std::uint8_t bactOpcode4fModeMask{};
+    generated::BactCameraOrder order{};
 };
 
 struct TriggerDecision {
@@ -726,6 +728,16 @@ inline void UnbindThreadContext() noexcept {
 inline void InvalidateCurrentRoutes(RuntimeState& state) noexcept {
     state.currentRoutes = {};
     state.plannedActionIndex = -1;
+}
+
+// 021dfce0 -> ClearCombatantPath_02048c90. Do not clear destination
+// or reserved cells here: 021dffac refreshes them only for eligible scopes.
+inline void ClearPresentationPaths() noexcept {
+    auto& state = ThreadContext();
+    InvalidateCurrentRoutes(state);
+    state.presentationGoalSetupActive = false;
+    for (std::size_t i = 0; i < state.presentationActorCount; ++i)
+        state.presentationActors[i].presentationFlags &= ~UINT32_C(0x50);
 }
 
 inline void ResetBattle() noexcept {
@@ -1037,6 +1049,7 @@ inline constexpr std::uint32_t kBattleHudRendererProducerSp = UINT32_C(0x027e335
             TriggerSource::action_bact,
             metadata::TrackingCameraOneRngCount(dq9ActionId),
             metadata::BactOpcode4fModeMask(dq9ActionId),
+            generated::kBactCameraOrder[dq9ActionId],
         };
     }
 
@@ -1387,7 +1400,7 @@ inline void SetTargetRecord02161720ActorId(const std::uint16_t actorId) noexcept
     const std::size_t actorIndex = FindPresentationActorIndex(actorId);
     if (actorIndex >= state.presentationActorCount) return false;
     const detail::PresentationActorRoute* route = FindCurrentRoute(actorId);
-    if (route == nullptr || route->count == 0) return true;
+    if (route == nullptr || route->count < 2) return true;
     const std::uint8_t node = route->nodes[route->count - 1];
     if (node >= detail::kPresentationNodePositions.size()) return false;
     const auto position = detail::kPresentationNodePositions[node];
@@ -1397,9 +1410,12 @@ inline void SetTargetRecord02161720ActorId(const std::uint16_t actorId) noexcept
     actor.goalNode = node;
     actor.worldX = position.x;
     actor.worldZ = position.z;
-    // Presentation/node world and battle actor physical world have separate
-    // lifecycles in the ROM. A completed presentation route advances only the
-    // presentation object here; it does not rewrite actor+0x44/+0x4c.
+    // 02048f64 finishes a started path by writing the physical position
+    // before the action program samples the pair's direction.
+    actor.battleWorldKnown = true;
+    actor.battleWorldX = position.x;
+    actor.battleWorldY = 0xcc;
+    actor.battleWorldZ = position.z;
     state.nearestNodeCache[actorIndex] = {};
     InvalidateCurrentRoutes(state);
     return true;
@@ -1542,7 +1558,7 @@ inline void SetTargetRecord02161720ActorId(const std::uint16_t actorId) noexcept
 
     for (std::size_t index = 0; index < state.presentationActorCount; ++index) {
         auto& actor = state.presentationActors[index];
-        actor.presentationFlags = (actor.presentationFlags & ~UINT32_C(0x7)) | UINT32_C(0x20);
+        actor.presentationFlags = (actor.presentationFlags & ~UINT32_C(0x57)) | UINT32_C(0x20);
 
         std::uint8_t newStart = actor.startNode;
         if (actor.auxiliaryNode != detail::kInvalidPresentationNode) {
@@ -1562,6 +1578,7 @@ inline void SetTargetRecord02161720ActorId(const std::uint16_t actorId) noexcept
             // battle actor +0x44/+0x4C.
             actor.battleWorldKnown = true;
             actor.battleWorldX = position.x;
+            actor.battleWorldY = 0xcc;
             actor.battleWorldZ = position.z;
         }
 
@@ -1633,43 +1650,13 @@ inline void SyncFreeCameraBattleWorlds() noexcept {
         actor.presentationFlags = (actor.presentationFlags & ~UINT32_C(0x22)) | UINT32_C(1);
         actor.battleWorldKnown = true;
         actor.battleWorldX = actor.worldX;
+        actor.battleWorldY = 0xcc;
         actor.battleWorldZ = actor.worldZ;
         state.nearestNodeCache[i] = {};
     }
 }
 
 inline constexpr std::int32_t kCameraActorWorldBound = INT32_C(0x6000);
-
-// Before overlay_d_00:0216F62C checks the camera-placement bounds, a
-// presentation-synchronized actor may have copied its presentation transform
-// into the battle actor through __Vector3_Operator_= (02013920). Live seed
-// 0x1FA72D / turn 2 shows Iron Man B entering action 0x0018 with
-// presentation/battle X,Z = 31925,0 immediately before the bounds clamp,
-// despite its base battle transform being 9009,-10240 at the end of turn 1.
-[[nodiscard]] inline bool SyncCameraPlacementActorWorldFromPresentation(
-    const std::uint16_t actorId
-) noexcept {
-    auto& state = ThreadContext();
-    const std::size_t actorIndex = FindPresentationActorIndex(actorId);
-    if (actorIndex >= state.presentationActorCount) return false;
-    const auto* route = FindCurrentRoute(actorId);
-    if (route == nullptr || route->count < 2) {
-        return true;
-    }
-    auto& actor = state.presentationActors[actorIndex];
-    // 02049BC0..02049BD4 gates the physical copy on flags & 0x21. With
-    // neither bit set, 0216F62C must use the existing physical transform:
-    // recentering a logical node is not movement. The live flags=2 path
-    // retains its base world and auxiliary node instead of clamping the
-    // logical node position and incorrectly resetting every actor.
-    if ((actor.presentationFlags & UINT32_C(0x21)) == 0) return true;
-    actor.battleWorldKnown = true;
-    actor.battleWorldX = actor.worldX;
-    actor.battleWorldY = actor.worldY;
-    actor.battleWorldZ = actor.worldZ;
-    state.nearestNodeCache[actorIndex] = {};
-    return true;
-}
 
 // Exact final bounds branch of overlay_d_00:0216F62C. The camera-placement
 // routine clamps X/Z to +/-0x6000. If either component changes, it runs the
@@ -1706,96 +1693,45 @@ inline constexpr std::int32_t kCameraActorWorldBound = INT32_C(0x6000);
     return true;
 }
 
-[[nodiscard]] inline bool CompleteActionPresentation(
-    const std::uint16_t actorId,
-    const int actionIndex,
-    const TriggerDecision& triggerDecision
+// 021db8d8 -> PlaceCombatantOnCell_02048cf0. This is the param5=1
+// branch, including forced shots after the first record. The target keeps
+// its current and reserved cells. The actor restores its logical destination
+// without undoing the placement at its reserved cell.
+[[nodiscard]] inline bool PlaceForcedCameraParticipants(
+    const std::uint16_t actorId, const std::uint16_t targetId
 ) noexcept {
     auto& state = ThreadContext();
-
-    // overlay_d_25:021DC1D4 has a dedicated actionIndex==0 path. It runs
-    // 02049B10 for every presentation participant before later actions are
-    // set up. 02049B10 chooses aux -> goal -> start, except that the current
-    // action target is passed param_2=1 and therefore keeps its existing
-    // start node. The current actor then restores its pre-call aux and, when
-    // both old aux and old goal were valid, restores start=old goal without
-    // moving the presentation transform again. This is generic turn/action
-    // lifecycle behavior, not an action-ID or encounter-specific rule.
-    if (actionIndex == 0
-        && state.hasPreviousAction
-        && state.previousActionIndex == 0
-        && triggerDecision.callFreeCamera) {
-        const std::uint16_t targetId = state.previousAction.targetId;
-        const std::size_t currentActorIndex = FindPresentationActorIndex(actorId);
-        if (currentActorIndex >= state.presentationActorCount) return false;
-
-        const std::uint8_t currentOldAux = state.presentationActors[currentActorIndex].auxiliaryNode;
-        const std::uint8_t currentOldGoal = state.presentationActors[currentActorIndex].goalNode;
-
-        for (std::size_t index = 0; index < state.presentationActorCount; ++index) {
-            auto& participant = state.presentationActors[index];
-            const bool isCurrentTarget = participant.actorId == targetId;
-
-            std::uint8_t newStart = participant.startNode;
-            if (!isCurrentTarget) {
-                if (participant.auxiliaryNode != detail::kInvalidPresentationNode) {
-                    newStart = participant.auxiliaryNode;
-                } else if (participant.goalNode != detail::kInvalidPresentationNode) {
-                    newStart = participant.goalNode;
-                }
-            }
-
-            if (newStart != detail::kInvalidPresentationNode) {
-                if (newStart >= detail::kPresentationNodePositions.size()) return false;
-                const auto position = detail::kPresentationNodePositions[newStart];
-                if (!position.valid) return false;
-                participant.startNode = newStart;
-                participant.worldX = position.x;
-                participant.worldZ = position.z;
-                // 02049B10 copies the presentation transform to the battle
-                // actor only when the pre-call presentation flags contain
-                // either bit 0x01 or 0x20.
-                if ((participant.presentationFlags & UINT32_C(0x21)) != 0) {
-                    participant.battleWorldKnown = true;
-                    participant.battleWorldX = position.x;
-                    participant.battleWorldZ = position.z;
-                }
-            }
-
-            participant.goalNode = detail::kInvalidPresentationNode;
-            if (!isCurrentTarget) {
-                participant.auxiliaryNode = detail::kInvalidPresentationNode;
-            }
-            // 02049AB0 clears the in-flight route state and flags 0x10/0x40.
-            participant.presentationFlags &= ~UINT32_C(0x50);
-            state.nearestNodeCache[index] = {};
+    const auto actorIndex = FindPresentationActorIndex(actorId);
+    if (actorIndex >= state.presentationActorCount) return false;
+    auto& actor = state.presentationActors[actorIndex];
+    const auto reserved = actor.auxiliaryNode;
+    const auto destination = actor.goalNode;
+    constexpr auto invalid = detail::kInvalidPresentationNode;
+    for (std::size_t i = 0; i < state.presentationActorCount; ++i) {
+        auto& participant = state.presentationActors[i];
+        if (participant.actorId != targetId) {
+            if (participant.auxiliaryNode != invalid) participant.startNode = participant.auxiliaryNode;
+            else if (participant.goalNode != invalid) participant.startNode = participant.goalNode;
+            participant.auxiliaryNode = invalid;
         }
-
-        auto& currentActor = state.presentationActors[currentActorIndex];
-        currentActor.auxiliaryNode = currentOldAux;
-        if (currentOldAux != detail::kInvalidPresentationNode
-            && currentOldGoal != detail::kInvalidPresentationNode) {
-            currentActor.startNode = currentOldGoal;
-            // The ROM advances actor+0x44/+0x4C to the selected presentation
-            // transform only when the current actor actually has an in-flight
-            // presentation route. Fresh 0x2D6A91 observations distinguish the
-            // two otherwise-identical Zaki action-0 cases: turn 3 has route
-            // 22->21 and reaches aux/world node 30 before the next setup,
-            // while turn 4 has no Hero route and keeps the battle actor at its
-            // prior physical world even though presentation aux/world is 57.
-            const detail::PresentationActorRoute* currentRoute = FindCurrentRoute(actorId);
-            if (currentRoute != nullptr && currentRoute->count >= 2) {
-                currentActor.battleWorldKnown = true;
-                currentActor.battleWorldX = currentActor.worldX;
-                currentActor.battleWorldZ = currentActor.worldZ;
-                state.nearestNodeCache[currentActorIndex] = {};
-            }
-        }
-
-        state.presentationGoalSetupActive = false;
-        InvalidateCurrentRoutes(state);
-        return true;
+        participant.goalNode = invalid;
+        if (participant.startNode == invalid) continue;
+        if (participant.startNode >= detail::kPresentationNodePositions.size()) return false;
+        const auto position = detail::kPresentationNodePositions[participant.startNode];
+        if (!position.valid) return false;
+        participant.worldX = position.x;
+        participant.worldZ = position.z;
     }
+    actor.auxiliaryNode = reserved;
+    if (reserved != invalid && destination != invalid) actor.startNode = destination;
+    ClearPresentationPaths();
+    return true;
+}
+
+[[nodiscard]] inline bool AdvanceCameraRoutes(
+    const std::uint16_t actorId, const std::uint16_t dq9ActionId, const TriggerDecision& triggerDecision
+) noexcept {
+    auto& state = ThreadContext();
 
     // Live ROM seed 0x04A678 proves that the action-BACT selector path
     // (021DC5D4) explicitly starts routes for non-acting presentation
@@ -1814,7 +1750,7 @@ inline constexpr std::int32_t kCameraActorWorldBound = INT32_C(0x6000);
     const bool currentActorHasRoute =
         currentActorRoute != nullptr && currentActorRoute->count != 0;
     const bool ordinaryAttackCompletesNonActorRoutes =
-        state.hasPreviousAction && state.previousAction.dq9ActionId == UINT16_C(1);
+        dq9ActionId == UINT16_C(1);
     // 021DC658..021DC6C0 also starts participant routes when the caster
     // stays put: successful goal setup (controller +0x5B41 bit 2), quiet
     // selector and no suppression. 021DC5F0 clears that bit on forced shots.
@@ -1875,18 +1811,16 @@ inline constexpr std::int32_t kCameraActorWorldBound = INT32_C(0x6000);
     auto& state = ThreadContext();
     auto& a = state.presentationActors[source];
     auto& b = state.presentationActors[target];
-    const auto* route = FindCurrentRoute(a.actorId);
-    const auto from = route && route->count >= 2
-        ? detail::kPresentationNodePositions[route->nodes[route->count - 1]]
-        : detail::PresentationNodePosition{detail::BattleWorldX(a), detail::BattleWorldZ(a), true};
-    const std::int64_t dx = detail::BattleWorldX(b) - from.x;
-    const std::int64_t dz = detail::BattleWorldZ(b) - from.z;
+    const std::int64_t dx = detail::BattleWorldX(b) - detail::BattleWorldX(a);
+    const std::int64_t dz = detail::BattleWorldZ(b) - detail::BattleWorldZ(a);
+    // Vector3fixSquaredDistance rounds each component to Q12 separately;
+    // Vector3fix_Normalize uses the unrounded sum for the divider and sqrt.
+    const bool separated = ((dx * dx + 2048) >> 12) + ((dz * dz + 2048) >> 12) > 0;
     const auto squared = static_cast<std::uint64_t>(dx * dx + dz * dz);
-    // Vector3fix_Normalize: NDS integer divider and square-root unit.
-    const auto scale = squared == 0 ? INT64_C(0) : static_cast<std::int64_t>(
+    const auto scale = !separated ? INT64_C(0) : static_cast<std::int64_t>(
         ((UINT64_C(1) << 56) / squared) * detail::IntegerSquareRoot(squared * 4));
     const auto ux = (scale * dx + (INT64_C(1) << 44)) >> 45;
-    const auto uz = squared == 0 ? 4096 : (scale * dz + (INT64_C(1) << 44)) >> 45;
+    const auto uz = !separated ? 4096 : (scale * dz + (INT64_C(1) << 44)) >> 45;
     const int half = (0x6000 + a.battleRadius / 2 + b.battleRadius / 2) / 2;
     if (!ResetAllPresentationActorsForCameraPlacement()) return false;
     const auto place = [&](auto& actor, int distance) {
@@ -1900,15 +1834,11 @@ inline constexpr std::int32_t kCameraActorWorldBound = INT32_C(0x6000);
     return true;
 }
 
-// overlay_d_25:021E71A4 opcode 0x4F mode2 calls 0216964C at 021E732C
-// (LR=021E7330); mode3 also calls the same global reset. Live ROM tracing
-// shows this BACT instruction runs after the action's 0216F0E4 tracking-camera
-// RNG and before the next action's selector. Keep the reset at that lifecycle
-// point rather than folding it into CompleteActionPresentation, because
-// 0216964C invalidates the in-flight presentation routes.
+// 021e6cf4: the selected program controls 0x4F independently of path
+// setup and free-camera suppression. Tracking RNG is accounted separately;
+// the placement commands on either side must see the respective transforms.
 [[nodiscard]] inline bool ApplyBactOpcode4fPostTrackingEffects(
     const TrackingCameraDecision& tracking,
-    const TargetScope targetScope,
     const std::uint16_t targetId,
     const std::uint16_t actorId = kInvalidBattleActor
 ) noexcept {
@@ -1922,24 +1852,23 @@ inline constexpr std::int32_t kCameraActorWorldBound = INT32_C(0x6000);
     if ((modeMask & UINT8_C(0x01)) != 0) {
         if (!RestoreAllPresentationActorsToBaseBattleWorld()) return false;
     }
-    if (modeMask == UINT8_C(0x04) && targetScope == TargetScope::single) {
+    if ((modeMask & UINT8_C(0x02)) != 0) SyncFreeCameraBattleWorlds();
+    // 021e6cf4 mode 2 requires two resolved objects, not a scope code.
+    if ((modeMask & UINT8_C(0x04)) != 0) {
         const auto source = FindPresentationActorIndex(actorId);
         const auto target = FindPresentationActorIndex(targetId);
         const auto count = ThreadContext().presentationActorCount;
-        if (source >= count || target >= count) return true;
-        return PlaceBattlePair(source, target);
+        if (source < count && target < count && !PlaceBattlePair(source, target)) return false;
     }
-    if ((modeMask & UINT8_C(0x0c)) != 0) {
+    if ((modeMask & UINT8_C(0x08)) != 0) {
         if (!ResetAllPresentationActorsForCameraPlacement()) return false;
     }
 
-    // Mode 3 is not just a formation reset: 021E7398 -> 021DF874 centers
-    // the selected group in battle space. The direct group spell in solo
-    // combat selects the party (selectors 1, 0x33). With one member both
-    // bounding-box midpoints are the member's own X/Z. Do not move the
-    // presentation cell, or infer a selector for membership/mixed programs.
-    if (modeMask == UINT8_C(0x08) && tracking.source == TriggerSource::action_bact
-        && targetScope == TargetScope::group && targetId < 4) {
+    // 021def64 centers the selected objects, not an action scope. For a
+    // party target both 02181a74 (1) and 02181b4c (0x33) collect the party.
+    // Only the singleton case is modeled; unknown selectors retain the reset.
+    const auto selector = tracking.order.mode3Selector;
+    if ((modeMask & UINT8_C(0x08)) && (selector == 1 || selector == 0x33) && targetId < 4) {
         auto& state = ThreadContext();
         for (std::size_t i = 0; i < state.presentationActorCount; ++i) {
             const auto id = state.presentationActors[i].actorId;

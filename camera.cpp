@@ -131,6 +131,7 @@ inline void AssertCameraMapping(const int action) noexcept {
     const int32_t* actions,
     const BattleActorRef* actors,
     const BattleActorRef* targets,
+    const std::uint8_t* slot1ChildCounts,
     const int actionCount
 ) noexcept {
     using namespace dq9::freecam::fast;
@@ -144,10 +145,13 @@ inline void AssertCameraMapping(const int action) noexcept {
         if (targetId == kInvalidBattleActor) continue;
         const std::size_t actorSlot = FindPresentationActorIndex(actorId);
         if (actorSlot >= state.presentationActorCount) continue;
-        // Double-Edged Slash is followed by a 0x3ae self record. The
-        // preloaded target (021E206C) sees that last record, while the
-        // attack's own selector still targets the victim.
-        const auto lastTarget = actions[index] == BattleEmulator::DOUBLE_EDGED_SLASH ? actorId : targetId;
+        // 021dfbfc writes each record's head target in order. 0215bf5c /
+        // 0215bbbc append self-targeted 0x3ae results (also observed for
+        // zero damage). 0215c2d0's slot-1 cleanup likewise targets self.
+        // These records change the preload, not the attack's own target.
+        const bool selfResult = actions[index] == BattleEmulator::DOUBLE_EDGED_SLASH
+            || (slot1ChildCounts && slot1ChildCounts[index] != 0);
+        const auto lastTarget = selfResult ? actorId : targetId;
         state.presentationActors[actorSlot].cachedTargetId = static_cast<std::uint8_t>(lastTarget);
     }
     return true;
@@ -164,24 +168,17 @@ inline void AssertCameraMapping(const int action) noexcept {
     const std::uint16_t currentTargetId
 ) noexcept {
     using namespace dq9::freecam::fast;
-    // FUN_02163F68 gates 021E08BC goal setup with the ROM-mined
-    // actdata +0x14 high nibble: only scope codes 2 and 5 enter it.
-    if (currentAction.targetScope == TargetScope::all_on_side
-        || currentAction.targetScope == TargetScope::group) {
-        // 021E0930 skips goal setup for scopes 3 and 4. Do not plan a
-        // route from unset goals (0xff) for a leading group spell. It still
-        // owns a presentation record, so lack of single-target goal setup must
-        // not suppress CommitActionProgressRaw / slot-1 cleanup later.
-        return true;
-    }
-    if (currentAction.targetScope != TargetScope::single
-        && currentAction.targetScope != TargetScope::single_formation) {
-        return PlanCurrentActionRoutes(actionIndex);
-    }
+    // 021dffac / 021627fc look up attack aliases as action 1. Only
+    // scope 2 or 5 reaches the goal refresh; a missing row fails *after*
+    // that refresh. Neither failure cancels the presentation record.
+    const auto id = currentAction.dq9ActionId;
+    const auto scope = (id == 2 || id == 0xdb || id == 0x150)
+        ? FreeCamera<1>::targetScope : currentAction.targetScope;
+    if (scope != TargetScope::single && scope != TargetScope::single_formation) return false;
     if (!BeginPresentationGoalSetup()) return false;
-
-    const std::uint16_t currentPresentationTargetId =
-        currentAction.targetScope == TargetScope::self ? currentActorId : currentTargetId;
+    if (FindPresentationActorIndex(currentActorId) >= ThreadContext().presentationActorCount
+        || FindPresentationActorIndex(currentTargetId) >= ThreadContext().presentationActorCount) return false;
+    const auto currentPresentationTargetId = currentTargetId;
 
     // overlay_d_25:021E08BC resolves the current action actor/target rows
     // before entering either the suffix or previous-participant loops.  When
@@ -322,19 +319,17 @@ inline void AssertCameraMapping(const int action) noexcept {
 }
 
 [[nodiscard]] bool ApplyMinedCameraPlacementBounds(
-    const std::uint16_t dq9ActionId,
+    std::uint8_t& sequence,
+    const std::uint8_t leavePending,
     const std::uint16_t actorId,
     const std::uint16_t targetId
 ) noexcept {
     using namespace dq9::freecam::fast;
-    std::uint8_t sequence = metadata::CameraPlacementSequence(dq9ActionId);
-    for (unsigned index = 0; index < 4; ++index) {
+    while ((sequence >> (2 * leavePending)) != 0) {
         const std::uint8_t placement = sequence & UINT8_C(0x3);
-        if (placement == 0) break;
-        if (placement > 2) return false;
+        if (placement == 0 || placement > 2) return false;
         const std::uint16_t placedActorId = placement == 1 ? actorId : targetId;
         if (placedActorId == kInvalidBattleActor
-            || !SyncCameraPlacementActorWorldFromPresentation(placedActorId)
             || !ApplyCameraActorWorldBounds(placedActorId)) {
             return false;
         }
@@ -500,7 +495,7 @@ void camera::Main(int *position, const int32_t *actions, const BattleActorRef *a
         assert(applied && "battle-entry renderer residue compatibility failed");
     }
     if (runtimeReady) {
-        const bool cacheReady = PreloadPresentationTargetCache(actions, actors, targets, actionCount);
+        const bool cacheReady = PreloadPresentationTargetCache(actions, actors, targets, slot1ChildCounts, actionCount);
         assert(cacheReady && "presentation target-cache preload failed");
     }
 #if defined(gerunikku)
@@ -612,7 +607,7 @@ void camera::Main(int *position, const int32_t *actions, const BattleActorRef *a
         const bool hasActionMetadata = actionMetadata != nullptr && actionMetadata->mapped();
         TriggerDecision runtimeDecision{};
         bool hasRuntimeDecision = false;
-        bool hasPresentationSetup = false;
+        const bool hasPresentationRecord = runtimeReady && hasActionMetadata && actors[i].valid();
         std::uint16_t runtimeActorId = actors[i].valid()
             ? Dq9ActorId(actors[i])
             : kInvalidBattleActor;
@@ -631,50 +626,39 @@ void camera::Main(int *position, const int32_t *actions, const BattleActorRef *a
             );
             assert(applied && "battle HUD stack producer compatibility failed");
         }
-        if (runtimeReady && hasActionMetadata
-            && actors[i].valid() && targets[i].valid()) {
-            if (SetupCurrentAndFuturePresentationGoals(
-                    i,
-                    actionCount,
-                    actions,
-                    actors,
-                    targets,
-                    *actionMetadata,
-                    runtimeActorId,
-                    runtimeTargetId)) {
-                hasPresentationSetup = true;
-                if (binding != nullptr && binding->mapped()) {
-                    const std::size_t targetSlot = FindPresentationActorIndex(runtimeTargetId);
-                    const auto& presentationState = ThreadContext();
-                    const std::uint8_t targetAuxiliaryNode = targetSlot < presentationState.presentationActorCount
-                        ? presentationState.presentationActors[targetSlot].auxiliaryNode
-                        : std::uint8_t{0xff};
-                    runtimeDecision = binding->decide(BuildActionRuntimeInput(
-                        runtimeActorId,
-                        runtimeTargetId,
-                        static_cast<std::uint16_t>(presentationState.presentationActionRecordIndex + 1),
-                        targetAuxiliaryNode
-                    ));
-                    hasRuntimeDecision = true;
-                    // Unknown residue exposes two selector outcomes only when
-                    // Decide actually calls free-camera; no extra reset/no-call branch.
-                    if (gUncertainCameraAction && runtimeDecision.callFreeCamera) {
-                        const auto slot = FindPresentationActorIndex(runtimeActorId);
-                        const bool defaultParam5 = runtimeDecision.param5;
-                        if (slot == static_cast<std::size_t>(gCameraCandidateActor))
-                            runtimeDecision.param5 = gCameraCandidateParam5;
-                        // The selector is the only other hypothesis read. Exactly
-                        // one choice can flip the unmodified selector result.
-                        if (slot < presentationState.presentationActorCount) {
-                            const auto flip = UINT32_C(1) << (2 * slot + !defaultParam5);
-                            gEquivalentChoices &= runtimeDecision.param5 == defaultParam5 ? ~flip : flip;
-                        }
+        if (hasPresentationRecord) {
+            // 021dc0d8 clears paths (021dfce0) before attempting setup.
+            // 021dbe10 loads the program even when setup returned zero.
+            ClearPresentationPaths();
+            const bool routesReady = SetupCurrentAndFuturePresentationGoals(
+                i, actionCount, actions, actors, targets, *actionMetadata, runtimeActorId, runtimeTargetId);
+            if (BranchPending()) return;
+            if (!routesReady) ClearPresentationPaths();
+            if (binding != nullptr && binding->mapped()) {
+                const auto targetSlot = FindPresentationActorIndex(runtimeTargetId);
+                const auto& presentationState = ThreadContext();
+                const std::uint8_t targetAuxiliaryNode = targetSlot < presentationState.presentationActorCount
+                    ? presentationState.presentationActors[targetSlot].auxiliaryNode
+                    : std::uint8_t{0xff};
+                runtimeDecision = binding->decide(BuildActionRuntimeInput(
+                    runtimeActorId, runtimeTargetId,
+                    static_cast<std::uint16_t>(presentationState.presentationActionRecordIndex + 1),
+                    targetAuxiliaryNode));
+                hasRuntimeDecision = true;
+                // Only a called selector can expose the alternative param5.
+                if (gUncertainCameraAction && runtimeDecision.callFreeCamera) {
+                    const auto slot = FindPresentationActorIndex(runtimeActorId);
+                    const bool defaultParam5 = runtimeDecision.param5;
+                    if (slot == static_cast<std::size_t>(gCameraCandidateActor))
+                        runtimeDecision.param5 = gCameraCandidateParam5;
+                    if (slot < presentationState.presentationActorCount) {
+                        const auto flip = UINT32_C(1) << (2 * slot + !defaultParam5);
+                        gEquivalentChoices &= runtimeDecision.param5 == defaultParam5 ? ~flip : flip;
                     }
                 }
             }
         }
-        if (BranchPending()) return;
-        const TrackingCameraDecision trackingCameraDecision = hasActionMetadata
+        const TrackingCameraDecision trackingCameraDecision = hasPresentationRecord
             ? TrackingCameraFor(actionMetadata->dq9ActionId, runtimeActorId)
             : TrackingCameraDecision{};
 
@@ -807,65 +791,31 @@ void camera::Main(int *position, const int32_t *actions, const BattleActorRef *a
             continue;
         }
 
-        if (after == BattleEmulator::ZAKI && hasRuntimeDecision) {
-            if (runtimeDecision.callFreeCamera) {
-                AssertCameraMapping(after);
-                onFreeCameraMove(position, after, runtimeDecision.param5 ? 1 : 0, NowState,
-                                 traceBoundaries);
+        // 021db8d8: a forced shot places and synchronizes the roster
+        // before the selector. A quiet shot syncs afterwards, then starts
+        // paths. Both precede the BACT commands, including Zaki's bounds.
+        if (runtimeDecision.callFreeCamera) {
+            if (runtimeDecision.param5) {
+                (void)PlaceForcedCameraParticipants(runtimeActorId, runtimeTargetId);
+                SyncFreeCameraBattleWorlds();
             }
-            if (runtimeReady) {
-                (void)CommitActionProgressRaw(
-                    i,
-                    actionCount,
-                    after,
-                    actionMetadata != nullptr
-                        ? actionMetadata->dq9ActionId
-                        : metadata::kInvalidActionId,
-                    runtimeActorId,
-                    runtimeTargetId
-                );
+            onFreeCameraMove(position, after, runtimeDecision.param5 ? 1 : 0, NowState, traceBoundaries);
+            if (!runtimeDecision.param5) {
+                SyncFreeCameraBattleWorlds();
+                (void)AdvanceCameraRoutes(runtimeActorId, actionMetadata->dq9ActionId, runtimeDecision);
             }
-            if (hasPresentationSetup && actionMetadata != nullptr) {
-                (void)ApplyBactOpcode4fPostTrackingEffects(
-                    trackingCameraDecision, actionMetadata->targetScope, runtimeTargetId, runtimeActorId
-                );
-            }
-            (void)CompleteActionPresentation(runtimeActorId, i, runtimeDecision);
-            if (hasPresentationSetup && actionMetadata != nullptr) {
-                // 021DC1D4 places participants before Zaki's bounds checks.
-                if (runtimeDecision.callFreeCamera) SyncFreeCameraBattleWorlds();
-                (void)ApplyMinedCameraPlacementBounds(
-                    actionMetadata->dq9ActionId, runtimeActorId, runtimeTargetId);
-            }
-            processSlot1CleanupPresentationRecord(i, runtimeActorId);
-            if (actionMetadata != nullptr) {
-                (void)ApplyKnownRosterField4PostActionCompatibility(
-                    actionMetadata->dq9ActionId,
-                    actionMetadata->presentationType
-                );
-            }
-            if (after != BattleEmulator::ATTACK_ALLY) preemptive = false;
-#if defined(gerunikku)
-            finalizeDebugEvent();
-#endif
-            continue;
-        }
-        if (hasRuntimeDecision) {
-            if (runtimeDecision.callFreeCamera) {
-                onFreeCameraMove(position, after, runtimeDecision.param5 ? 1 : 0,
-                                 NowState, traceBoundaries);
-            }
-        } else if (rule != CameraRule::none) {
+        } else if (!hasRuntimeDecision && rule != CameraRule::none) {
             AssertCameraMapping(after);
             onFreeCameraMove(position, after, preemptive ? 1 : 0, NowState, traceBoundaries);
         }
-        if (hasRuntimeDecision && runtimeDecision.callFreeCamera) SyncFreeCameraBattleWorlds();
-        if (hasPresentationSetup && actionMetadata != nullptr) {
-            (void)ApplyMinedCameraPlacementBounds(
-                actionMetadata->dq9ActionId,
-                runtimeActorId,
-                runtimeTargetId
-            );
+        // Only spNNN.bact owns the mined action placement sequence. Keep
+        // its trailing 0x0C commands pending until after 0x4F (e.g. 109).
+        std::uint8_t placements = 0;
+        if (trackingCameraDecision.source == TriggerSource::action_bact) {
+            const auto id = actionMetadata->dq9ActionId;
+            placements = metadata::CameraPlacementSequence(id);
+            const auto pending = trackingCameraDecision.order.placementsAfter4f;
+            (void)ApplyMinedCameraPlacementBounds(placements, pending, runtimeActorId, runtimeTargetId);
         }
         // ROM presentation order: optional free-camera selector/retry runs before
         // the action's tracking-camera setup. FUN_0216F038 consumes RandInt(8)
@@ -877,11 +827,12 @@ void camera::Main(int *position, const int32_t *actions, const BattleActorRef *a
                            std::cout << "TRACE rng lr=0x0216f0e4 max=8 consume=" << *position << '\n');
             (*position)++; // lr: 0x0216f0e4, max: 8
         }
-        if (hasPresentationSetup && actionMetadata != nullptr) {
+        if (trackingCameraDecision.bactOpcode4fModeMask != 0) {
             (void)ApplyBactOpcode4fPostTrackingEffects(
-                trackingCameraDecision, actionMetadata->targetScope, runtimeTargetId, runtimeActorId
+                trackingCameraDecision, runtimeTargetId, runtimeActorId
             );
         }
+        if (placements) (void)ApplyMinedCameraPlacementBounds(placements, 0, runtimeActorId, runtimeTargetId);
         if (after != BattleEmulator::ATTACK_ALLY) {//味方の攻撃→上空だとフリーカメラが特異点の挙動する
             preemptive = false;
         }
@@ -897,7 +848,7 @@ void camera::Main(int *position, const int32_t *actions, const BattleActorRef *a
                 runtimeTargetId
             );
         }
-        if (hasPresentationSetup && actionMetadata != nullptr) {
+        if (hasPresentationRecord) {
             if (after == BattleEmulator::WHIPPING_BOY) {
                 // DQ9 929 (type 0) runs the HUD renderer but does not move the
                 // guard along a provisional route from the preceding action.
@@ -905,11 +856,6 @@ void camera::Main(int *position, const int32_t *actions, const BattleActorRef *a
                 const bool applied = ApplyBattleHudRendererResidueCompatibility();
                 assert(applied && "battle HUD renderer residue compatibility failed");
             } else {
-                (void)CompleteActionPresentation(
-                    runtimeActorId,
-                    i,
-                    hasRuntimeDecision ? runtimeDecision : TriggerDecision{}
-                );
                 (void)ApplyKnownRosterField4PostActionCompatibility(
                     actionMetadata->dq9ActionId,
                     actionMetadata->presentationType
