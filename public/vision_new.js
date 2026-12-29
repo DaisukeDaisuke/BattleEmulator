@@ -1136,7 +1136,11 @@ const VisionNew = (() => {
             turnActions:{enemyOdd:turns[0], enemyEven:turns[1] ?? turns[0], ally:1},
             actionFor(text) {
                 if (healPowerUp.test(text)) return null;
-                if (branch === 'gerunikku1_new_arugo' && text.includes('からだがついてゆかず')) return 191;
+                if (branch === 'gerunikku1_new_arugo') {
+                    if (text.includes('どうすればよいのかわからない')) return 189;
+                    // Both OCR readings must share one key while the message is on screen.
+                    if (/からだが[つづ]いてゆかず/.test(text)) return 191;
+                }
                 // The blank upper line can read as □― while あのこうげき！
                 // is already visible below. Don't count it first as an enemy hit.
                 text = text.replace(/^[□ー―…。]+(?=あの)/, '');
@@ -1362,6 +1366,7 @@ const VisionNew = (() => {
     const gernick = getBoss({branch:'gerunikku1_new_arugo'});
     gernick.groupBattle = true;
     gernick.phrases.push('ぶきみなひかり');
+    gernick.actions[189] = {names:{ja:'混乱・判断不能（あ）'}, ally:true, damage:false};
     gernick.actions[191] = {names:{ja:'混乱・攻撃失敗（あ）'}, ally:true, damage:false, replaces:25};
     gernick.actions[192] = {names:{ja:'混乱・逃走失敗（あ）'}, ally:true, damage:false};
 
