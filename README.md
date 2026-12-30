@@ -362,42 +362,73 @@ See the [fresh tactical measurements](#benchmark) for what these solvers actuall
 
 ## Known Issues
 
-### Why doesn't a unique seed determine a unique future?
+### Why can even a perfect battle emulator fail to predict the next turn?
 
-Here is a somewhat ridiculous reverse-engineering problem: **four bytes in an uninitialized stack row**.
+There is a slightly ridiculous problem specific to the DQIX battle emulator. **Even if we reproduce the battle system, the random number generator, and the camera algorithms perfectly, we cannot solve it by simulation alone!**
 
-In Gernick's camera code, the function at `021E1958` initializes an actor row at offsets +0, +1 and +8, but leaves **`row+4`** untouched. The functions at `021E05F0` and `021E08BC` place that row in the same stack area (caller SP − 0xB4). The routine at `021E2904` writes 1 into selected rows, and the HUD renderer leaves data in the same stack region, including the observed footprint
+Why? DQIX effectively uses an uninitialized stack field as an additional random input to its camera system. The stack area is reused by all sorts of unrelated functions, including the text renderer. Its contents depend on what the game has been doing, not on the initial battle seed.
+
+**The technical details**
+
+The function at `021E1958` constructs a 12-byte actor row, but it initializes only the following fields:
+
+| Offset | Contents |
+|---|---|
+| `row+0` | Actor ID |
+| `row+1` | Presentation class |
+| `row+4` | **Uninitialized!** |
+| `row+8` | Pointer to the presentation object |
+
+The routines at `021E05F0` and `021E08BC` reuse exactly the same stack area, at caller SP − 0xB4. The routine at `021E2904` explicitly writes 1 into some rows, but other values are left over from unrelated operations.
+
+Here is one set of values actually observed in the stack:
 
 ```text
 [0x02392920, 0x02392920, 8, 15]
 ```
 
-The first two words are saved r7/r10 renderer-context pointers; 8 is the glyph width and 15 is a 4-bit drawing value. What does the camera function `021E2664` do with these old bytes? It checks whether `row+4 != 0` and, if so, forces movement to a presentation-grid candidate where the other branch would return early. Different camera movement can consume a different number of random values. Thus even with exactly the same seed, commands, and visible damage history, we can have different subsequent RNG positions. **It is the stale stack value that we have to account for, not another unknown RNG seed.**
+Are these four carefully calculated random numbers for the camera? No! They come from the HUD text renderer (`0204F284 → 0204F2F8`): the first two are saved registers containing a renderer context pointer, 8 is the glyph width, and 15 is a four-bit drawing value.
 
-We model the zero/nonzero branches when they are actually used. The Gernick optimizer keeps the first compatible history in a stable order as its reference (`[1]`); if the histories differ, it can give the player a common command and resolve the difference using the next visible result.
+But the camera reads these leftover bytes anyway. When `021E2664` encounters a nonzero `row+4`, it bypasses the normal early-return condition and attempts to move the actor to a less crowded position on the 9×9 presentation grid. This changes the subsequent camera processing and can change how many random numbers are consumed.
 
-Killer Armour takes it one step further: it searches a conditional strategy. The player chooses one command (OR), but every modeled observable result of that command must have a winning continuation (AND). Its objective is the worst branch cost, rather than the cost of the most convenient possible camera history.
+Imagine that we know the C-table position exactly. The game displays some text, unrelated code overwrites the stack, and the next camera operation uses the leftover data to decide whether to move an actor. No amount of optimizing the battle emulator will tell us what was written there from the battle input alone!
 
-```mermaid
-flowchart TD
-    R[Compatible camera histories] --> A[OR: select command]
-    A --> B[AND: observation 1]
-    A --> C[AND: observation 2]
-    B --> D[Winning continuation 1]
-    C --> E[Winning continuation 2]
-```
+**But wait! We already know the initial seed! We know the battle code! We know the camera code!**
+
+We just don't know which camera branch the game took. And the camera only cares whether the relevant field is zero or nonzero — not the exact value of all four bytes.
+
+So let's use the actual game as part of the computation. At every unresolved camera decision, the emulator evaluates the alternative camera histories. We then observe the next enemy actions, the action order, or the damage values on the real DS. If the prediction from one history disagrees with what happened on the screen, we discard that history.
+
+For example, in the Gernick benchmark at seed 95000000, the Searcher actually returned Zaki against guard B as a common command, with the following two predicted results:
+
+| After executing the common command | Predicted remaining hero HP |
+|---|---:|
+| Observation 1 | 216 |
+| Observation 2 | 298 |
+
+We don't have to read the game's stack or even know where the camera pointed. Just execute the common command and measure what happened in the battle! The observed actions and damage distinguish the two outcomes, and we can resume the search with the corresponding history.
+
+This is why the camera-aware battle emulators are **observation-driven implementations**. The BruteForcer itself already supports identifying camera branches while identifying the seed:
+
+- Execute the combat portion of the turn once, rejecting mismatches before doing expensive camera work.
+- Branch only when the camera actually reads an unresolved `row+4`; evaluate the possible participant rows and their zero/nonzero values from the saved pre-camera state.
+- Retain the states that reproduce the observed battle. Merge only equivalent states, and count multiple matching camera histories for the same seed as one seed.
+
+The Gernick Searcher looks ahead along the first compatible history, `[1]`, and selects a common command that is legal and survivable across the remaining histories. When the visible results diverge, the user selects the result that actually happened, and the Searcher plans again. Killer Armour goes even further: it uses AND/OR search to construct a winning strategy across every modeled observation branch, rather than just a single winning sequence.
+
+The solution to an unpredictable camera system was not to predict the stack more accurately. **It was to turn the battle itself into a measurement of the hidden state!**
 
 [Camera reverse engineering notes](https://github.com/DaisukeDaisuke/BattleEmulator/blob/gerunikku1_new_arugo/camera/requested.md) · [Gernick search][gernick-search] · [Killer Armour AND/OR search][kira-search]
 
 ### Why has a four-character party emulator not been developed?
 
-A solo battle emulator is not a general battle engine with three empty party slots.
+* Unlike enemy AI, which can often be quantized into small rotation tables and discrete random choices, the AI that selects the other party members' actions is very difficult to reduce to a compact set of rules. It is implemented as one enormous function! We have to reproduce its decisions as well as their effects on the C table.
+* During ally healing, certain abilities, and coordinated attacks, the game logically decides whether to use a fixed or a free camera. The selection itself does not necessarily consume a random number, so we cannot simply reconstruct it by inspecting the RNG sequence. Reproducing it means understanding a substantial part of the battle presentation system, not merely its damage formulas.
+* We must now consider the commands, targets, action order, AI decisions, and camera histories of an entire party instead of just one hero. This is a much larger combinatorial problem.
 
-A four-character party introduces the AI action selection system, coordinated attacks, ally-targeted effects, and additional camera decisions. The camera's choice between fixed and free camera depends on systems not fully represented by the battle RNG alone.
+But we now have something that we didn't have before: **we have reduced the initial seed search to roughly 1/3000 of its original size using the external timer on actual hardware!** And we have already developed a way of resolving unknown camera histories from observations, rather than requiring that the entire game be perfectly predictable.
 
-Some of these decisions affect RNG consumption. A perfect implementation of the damage formula is then insufficient to predict the next random position.
-
-Supporting several enemies or reinforcements in a solo fight is not equivalent to reproducing a four-character party. This is a reverse-engineering problem as much as an optimization problem.
+We can spend considerably more computation on reconstructing and distinguishing the remaining battle states. The four-character party emulator is no longer such a distant goal. I expect we will achieve it in the near future!
 
 ### Other limitations
 
