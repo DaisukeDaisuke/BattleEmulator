@@ -601,7 +601,7 @@ const VisionNew = (() => {
         };
     }
     // All kana in the 12px battle font, including small and voiced forms.
-    const battle = {
+    const commonBattle = {
  "ぁ": "000000002122013312002320002202000021",
  "ぃ": "000000002222000012000000001100000120",
  "ぅ": "000000000200020202011202001221000000",
@@ -870,6 +870,27 @@ const VisionNew = (() => {
  "Ｍ": "000000142221002210000221022000122221",
  "Ｐ": "000000122221200200200200122100000000"
 };
+    // Complete the Cureslime suffix alphabet only for Killer Armor. In other
+    // battles even one missing dot can turn a １ into an Ｉ.
+    const battle = {
+        ...commonBattle,
+        "Ｉ": "000000000000000000122221000000000000",
+        "Ｊ": "000000000110000011000002122220000000",
+        "Ｋ": "000000122221000200002200020020100001",
+        "Ｌ": "000000122221000002000002000002000000",
+        "Ｎ": "000000122221020000002100000110122221",
+        "Ｏ": "000000012210110011200002110011012210",
+        "Ｑ": "000000012210110011200002110021012211",
+        "Ｒ": "000000122221200200200200122221000000",
+        "Ｓ": "000000021020202002200202120221000000",
+        "Ｔ": "000000200000200000222221200000100000",
+        "Ｕ": "000000122210000011000002000011122210",
+        "Ｖ": "000000121000001210000121012100110000",
+        "Ｗ": "000000122200001221122200001221121000",
+        "Ｘ": "000000110011011110002200020020100001",
+        "Ｙ": "000000110000011000002221020000100000",
+        "Ｚ": "000000100011200112202102220002000000"
+    };
 
     // One registry per battle. A subset can watch later messages without blocking
     // the frame loop. A new action ends the previous action's wait.
@@ -1297,14 +1318,14 @@ const VisionNew = (() => {
             const slots = new Map([['キラーアーマー',1]]);
             const nameOf = name => name === 'ベホマスライム' ? name+'Ａ' : name;
             register(text => {
-                const joined = /^(ベホマスライム[Ａ-Ｇ]?)があらわれた/.exec(text);
+                const joined = /^(ベホマスライム[Ａ-Ｚ]?)があらわれた/.exec(text);
                 if (joined && !slots.has(nameOf(joined[1]))) {
                     const used = new Set(slots.values());
                     let slot = 2;
                     while (used.has(slot)) slot++;
                     slots.set(nameOf(joined[1]),slot);
                 }
-                const kill = /^(キラーアーマー|ベホマスライム[Ａ-Ｇ]?)(をたおした|のいきのねをとめた)/.exec(text);
+                const kill = /^(キラーアーマー|ベホマスライム[Ａ-Ｚ]?)(をたおした|のいきのねをとめた)/.exec(text);
                 if (kill) {
                     const last = getBattleState?.().history.at(-1);
                     if (kill[2] === 'のいきのねをとめた' && last?.actionId === 70 && last.damage < 0) submit(1070);
@@ -1316,7 +1337,7 @@ const VisionNew = (() => {
                 if (id != null) submit(id);
             });
             return {targetFor(text) {
-                const result = /^(?:ミス！)?(キラーアーマー|ベホマスライム[Ａ-Ｇ]?)(?:に|のいきのね|は.*(?:ひらりと|はじきかえした))/.exec(text);
+                const result = /^(?:ミス！)?(キラーアーマー|ベホマスライム[Ａ-Ｚ]?)(?:に|のいきのね|は.*(?:ひらりと|はじきかえした))/.exec(text);
                 return result && slots.get(nameOf(result[1]));
             }};
         },
@@ -1763,12 +1784,14 @@ const VisionNew = (() => {
     function createReader(mode, _unused, getBattleState, branch, selectBattle) {
         let profile = typeof mode === 'object' ? mode : null;
         if (!profile && !selectBattle && mode !== 'bilyouma') throw Error('Unknown OCR profile: ' + mode);
-        const dict = new BattleSet(battle);
+        const commonDict = new BattleSet(commonBattle);
+        let dict, armorDict;
         const selected = sceneForBranch(branch ?? mode);
         let scene, dim, pendingScene, entranceSince, lastEntranceAt, recognize, damageRetries, layout;
         function useScene(next, dark=false) {
             scene = next;
             dim = dark;
+            dict = scene === battleThresholds.killerArmor ? (armorDict ??= new BattleSet(battle)) : commonDict;
             const bossName = mode === 'bilyouma' ? '病魔パンデルム' : profile?.bossName;
             const options = {bossName, scene, dim, layout};
             recognize = recognizer(dict, options);
