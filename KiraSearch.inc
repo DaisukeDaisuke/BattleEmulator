@@ -515,7 +515,8 @@ Answer SearchRequest(uint64_t seed){
         lcg::init(seed,true);
         if(!search.prefix(fresh,true)||fresh.size()!=states.size()||!search.verify(fresh,policy,result))return false;
         if(result.cost!=policy.cost||result.cost>=limit||result.cost>=best.cost)return false;
-        best.text=dumpTable(result.rows)+result.preview;
+        // A verified policy can still require an observation at its first split.
+        best.text=dumpTable(result.rows)+(result.preview.empty()?"SEARCH_STATUS complete\n":result.preview);
         best.cost=result.cost;best.suffix=result.suffix;return true;
     };
     auto attempt=[&](Cost limit){
