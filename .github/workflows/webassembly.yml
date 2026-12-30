@@ -24,84 +24,94 @@ concurrency:
 jobs:
   prepare:
     runs-on: ubuntu-slim
+    permissions:
+      contents: read
+      actions: read
     outputs:
-      branches_json: ${{ steps.prepare.outputs.branches_json }}
+      branches: ${{ steps.prepare.outputs.branches }}
+      misses: ${{ steps.prepare.outputs.misses }}
     steps:
-      - name: Prepare matrix
+      - name: Resolve branch heads and look up dist caches
         id: prepare
+        uses: actions/github-script@v9
         env:
           INPUT_BRANCHES: ${{ github.event_name == 'push' && github.ref_name || inputs.branches }}
-        run: |
-          python - <<'PY'
-          import json
-          import os
+        with:
+          script: |
+            const {createHash} = require('node:crypto')
+            const input = process.env.INPUT_BRANCHES.trim() || 'bilyouma_new_arugo'
+            const names = [...new Set(input.split(/[,\n]/).map(s => s.trim()).filter(Boolean))]
+            if (!names.length) throw new Error('No branches selected')
 
-          branches_raw = os.environ["INPUT_BRANCHES"].strip() or "bilyouma_new_arugo"
-          branches = [b.strip() for b in branches_raw.replace("\n", ",").split(",") if b.strip()]
+            const params = {...context.repo, per_page: 100}
+            const [refs, caches] = await Promise.all([
+              github.paginate(github.rest.repos.listBranches, params),
+              github.paginate(github.rest.actions.getActionsCacheList, {...params, key: 'wasm-dist-'})
+            ])
+            const heads = new Map(refs.map(({name, commit}) => [name, commit.sha]))
+            const branches = names.map(branch => {
+              // Each branch must be a single directory under public/branches.
+              if (!/^[\w-][\w.-]*$/.test(branch) || !heads.has(branch)) {
+                throw new Error(`Invalid or unknown battle branch: ${branch}`)
+              }
+              const sha = heads.get(branch)
+              return {branch, sha, path: `dist/branches/${branch}`, key: `wasm-dist-${branch}-${sha}`}
+            })
 
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
-            fh.write(f"branches_json={json.dumps(branches)}\n")
-          PY
+            // The REST list includes caches outside this run's readable scopes.
+            const scopes = new Set([context.ref, `refs/heads/${context.payload.repository.default_branch}`])
+            const hits = new Set(caches.filter(c => scopes.has(c.ref)).map(c => `${c.key}:${c.version}`))
+            const misses = branches.filter(({key, path}) => {
+              // Match @actions/cache getCacheVersion for a single path on Linux with zstd.
+              const version = createHash('sha256').update(`${path}|zstd-without-long|1.0`).digest('hex')
+              return !hits.has(`${key}:${version}`)
+            })
+            core.info(`Building ${misses.length} of ${branches.length} branches`)
+            core.setOutput('branches', branches)
+            core.setOutput('misses', misses)
 
   build:
+    name: build (${{ matrix.branch }})
     runs-on: ubuntu-26.04
     needs: prepare
+    if: needs.prepare.outputs.misses != '[]'
     strategy:
       fail-fast: false
       matrix:
-        branch: ${{ fromJSON(needs.prepare.outputs.branches_json) }}
+        include: ${{ fromJSON(needs.prepare.outputs.misses) }}
     steps:
-      - name: Checkout
+      - name: Checkout resolved commit
         uses: actions/checkout@v7
         with:
-          ref: ${{ matrix.branch }}
-
-      - name: Resolve git hash
-        id: git
-        run: |
-          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-
-      - name: Restore dist cache
-        id: cache
-        uses: actions/cache@v6
-        with:
-          path: dist/branches/${{ matrix.branch }}
-          key: wasm-dist-${{ matrix.branch }}-${{ steps.git.outputs.sha }}
-
-      - name: Check cache hit
-        id: check
-        run: |
-          if [ "${{ steps.cache.outputs.cache-hit }}" = "true" ] && \
-             [ -f "dist/branches/${{ matrix.branch }}/manifest.json" ]; then
-            echo "skip_build=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "skip_build=false" >> "$GITHUB_OUTPUT"
-          fi
+          ref: ${{ matrix.sha }}
 
       - name: Install Emscripten
-        if: steps.check.outputs.skip_build != 'true'
         run: |
           sudo apt update
           sudo apt install -y emscripten
           emcc -v
 
       - name: Build WebAssembly
-        if: steps.check.outputs.skip_build != 'true'
         env:
           BRANCH_NAME: ${{ matrix.branch }}
           OUTPUT_DIR: ${{ github.workspace }}/dist
         run: |
           bash webassembly/build.sh
+          test -s "dist/branches/$BRANCH_NAME/manifest.json"
 
-      - name: Upload branch artifact
-        uses: actions/upload-artifact@v7
+      - name: Save dist cache
+        uses: actions/cache/save@v6
         with:
-          name: webassembly-${{ matrix.branch }}
-          path: dist/branches/${{ matrix.branch }}
+          path: ${{ matrix.path }}
+          key: ${{ matrix.key }}
 
   assemble:
     runs-on: ubuntu-latest
     needs: [prepare, build]
+    if: >-
+      !cancelled() && needs.prepare.result == 'success' &&
+      (needs.build.result == 'success' ||
+       (needs.build.result == 'skipped' && needs.prepare.outputs.misses == '[]'))
     permissions:
       contents: read
       pages: read
@@ -111,22 +121,34 @@ jobs:
         with:
           ref: ${{ inputs.ui_branch || 'Frontend' }}
 
-      - name: Download branch artifacts
-        uses: actions/download-artifact@v8
-        with:
-          path: public/branches
+      - name: Install Actions cache client
+        run: npm install --prefix "$RUNNER_TEMP/wasm-cache" --ignore-scripts --no-audit --no-fund @actions/cache@6.1.0
 
-      - name: Normalize artifact layout
-        run: |
-          shopt -s nullglob
-          for dir in public/branches/webassembly-*; do
-            if [ -d "${dir}" ]; then
-              branch_name=$(basename "${dir}" | sed "s/^webassembly-//")
-              mkdir -p "public/branches/${branch_name}"
-              cp -r "${dir}/." "public/branches/${branch_name}/"
-              rm -rf "${dir}"
-            fi
-          done
+      - name: Restore all branch caches
+        uses: actions/github-script@v9
+        env:
+          BRANCHES: ${{ needs.prepare.outputs.branches }}
+        with:
+          script: |
+            const {restoreCache} = await import(`${process.env.RUNNER_TEMP}/wasm-cache/node_modules/@actions/cache/lib/cache.js`)
+            const fs = require('node:fs')
+            const branches = JSON.parse(process.env.BRANCHES)
+            // Use the original paths for cache version matching. Publish only a complete set.
+            await io.rmRF('dist/branches')
+            for (let i = 0; i < branches.length; i += 5) {
+              await Promise.all(branches.slice(i, i + 5).map(async ({branch, path, key}) => {
+                if (await restoreCache([path], key) !== key) {
+                  throw new Error(`Missing cache for ${branch}: ${key}. Re-run the workflow.`)
+                }
+                const entries = JSON.parse(fs.readFileSync(`${path}/manifest.json`, 'utf8'))
+                if (!Array.isArray(entries) || !entries.length ||
+                    !entries.every(entry => fs.existsSync(`dist/${entry.module}`))) {
+                  throw new Error(`Incomplete WebAssembly cache: ${key}`)
+                }
+              }))
+            }
+            await io.rmRF('public/branches')
+            fs.renameSync('dist/branches', 'public/branches')
 
       - name: Merge manifests
         run: |
@@ -184,6 +206,7 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     needs: assemble
+    if: ${{ !cancelled() && needs.assemble.result == 'success' }}
     permissions:
       pages: write
       id-token: write
