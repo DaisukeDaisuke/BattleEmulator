@@ -1777,6 +1777,18 @@ function initSettings() {
     renderShortcutSettings();
 }
 
+function formatSpeed(speed) {
+    return `${speed.toFixed(3)} (M turns/s)`;
+}
+
+function logWorkerSpeed(label, result) {
+    const {turns} = result;
+    const elapsedMs = result.elapsedMs || 1;
+    const speed = Number(turns) / elapsedMs / 1000;
+    appendLog(`${label} turns=${turns} elapsed=${elapsedMs}ms speed=${formatSpeed(speed)}`);
+    return speed;
+}
+
 async function scanSeedRanges(clients, ranges, moduleKey, phase, prediction = null) {
     const status = phase ? "phaseRunning" : "running";
     setSeedState(status, 0);
@@ -1784,7 +1796,7 @@ async function scanSeedRanges(clients, ranges, moduleKey, phase, prediction = nu
     let foundSeed = "";
     let foundIndex = -1;
     let matches = [];
-    let bestSpeed = 0n;
+    let bestSpeed = 0;
     let candidates = 0n;
     await Promise.all(clients.map(async (client, index) => {
         const range = ranges[index];
@@ -1807,11 +1819,8 @@ async function scanSeedRanges(clients, ranges, moduleKey, phase, prediction = nu
             foundIndex = index;
             matches = result.matches ?? [];
         }
-        const turns = BigInt(result.turns);
-        const elapsedMs = BigInt(result.elapsedMs || 1);
-        const speed = (turns * 1000n) / (elapsedMs * 10000n);
+        const speed = logWorkerSpeed(`worker ${index + 1}`, result);
         if (speed > bestSpeed) bestSpeed = speed;
-        appendLog(`worker ${index + 1} turns=${turns} elapsed=${elapsedMs}ms speed=${speed} (m turns/s)`);
     }));
     if (phase) appendLog(`${prediction ? "advanced" : "phase"}: ${candidates} seeds checked, ${totalFound} matched`);
     return {totalFound, foundSeed, foundIndex, bestSpeed, matches};
@@ -2008,7 +2017,7 @@ async function runSearch({rawInput = ui.actionInput.value, seedOnly = false, man
             clearOutputs();
         }
         ui.seedElapsed.textContent = `${Math.max(1, Math.round(performance.now() - scanStart))} ms`;
-        if (bestSpeed) ui.seedSpeed.textContent = `${bestSpeed} (m turns/s)`;
+        if (bestSpeed) ui.seedSpeed.textContent = formatSpeed(bestSpeed);
         if (!foundSeed || totalFound !== 1) {
             setSeedState("notFound", totalFound);
             if (totalFound > 1) {
@@ -2087,12 +2096,7 @@ async function runSearch({rawInput = ui.actionInput.value, seedOnly = false, man
         ui.dumpOutput.value = searchResult.output;
         searchWindow.table = displayedTable(branch, foundSeed, searchResult.output);
 
-        const turns = BigInt(searchResult.turns);
-        const elapsedMs = BigInt(searchResult.elapsedMs || 1);
-        const speed = (turns * 1000n) / (elapsedMs * 10000n);
-        appendLog(
-            `searcher worker turns=${turns} elapsed=${elapsedMs}ms speed=${speed} (m turns/s)`
-        );
+        logWorkerSpeed("searcher worker", searchResult);
 
         if (shouldCorrectAutoTimer) applySearchResultAutoTimerCorrection(seed);
 
