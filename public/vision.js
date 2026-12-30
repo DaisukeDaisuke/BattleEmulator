@@ -280,14 +280,17 @@
         if (key === "visionBridgeTurn") {
             const blocked = state.history.find(entry => {
                 const action = getActionDefinition(entry.actionId);
-                return action?.historyOnly || (entry.damage < 0 && !action?.amountOptional);
+                return action?.historyOnly || (action?.targetNames && !entry.target) ||
+                    (entry.damage < 0 && !action?.amountOptional);
             });
             if (blocked) {
                 const label = `T${blocked.turn} / A${blocked.slot} ${getActionLabel(blocked.actionId)}`;
-                const unsupported = getActionDefinition(blocked.actionId)?.historyOnly;
+                const action = getActionDefinition(blocked.actionId);
+                const reason = action?.historyOnly ? ["この入力形式では未対応", "unsupported by this input format"]
+                    : action?.targetNames ? ["対象待ち", "waiting for target"] : ["数値待ち", "waiting for value"];
                 ui.bridgeStatus.textContent = state.lang === "ja"
-                    ? `${label}：${unsupported ? "この入力形式では未対応" : "数値待ち"}（直前まで反映）`
-                    : `${label}: ${unsupported ? "unsupported by this input format" : "waiting for value"} (earlier actions only)`;
+                    ? `${label}：${reason[0]}（直前まで反映）`
+                    : `${label}: ${reason[1]} (earlier actions only)`;
             }
         }
         ui.encodedPayload.value = encoded || "";
@@ -426,6 +429,7 @@
                 score: entry.score,
                 damage: entry.damage,
                 counterDamage: entry.counterDamage,
+                target: entry.target,
                 sourceTurn: entry.turn,
                 sourceSlot: entry.slot
             };
@@ -589,6 +593,8 @@
     function getHistoryActionText(slot) {
         if (!slot.actionId) return "";
         const label = getActionLabel(slot.actionId);
+        const targets = getActionDefinition(slot.actionId)?.targetNames;
+        if (targets) return `${label} → ${targets[slot.target] ?? '...'}`;
         if (slot.counterDamage == null) return label;
         const counter = state.lang === "ja" ? "反撃" : "Counter";
         return `${label} → ${counter} ${slot.counterDamage < 0 ? "..." : slot.counterDamage}`;
@@ -939,6 +945,10 @@
         }
         entry.damage = damage;
         renderHistory();
+        sendHistory();
+    }
+
+    function sendHistory() {
         const bridge = new BattleEmulatorBridge();
         const sync = bridge.send({
             currentTurn: state.turnIndex,
@@ -977,6 +987,13 @@
 
     function handlePendingDamages(matches, damageReadings, nextActionDetected) {
         const entry = state.history.at(-1);
+        // Only the current spell can acquire a target. A later result for a
+        // covering escort must not overwrite the original selection.
+        if (matches.spellTarget && entry && !entry.target && getActionDefinition(entry.actionId)?.targetNames) {
+            entry.target = matches.spellTarget;
+            renderHistory();
+            sendHistory();
+        }
         // A counter is a result of the enemy's action, not another turn slot
         // or a damage token. Only its own following value belongs here.
         if (!state.pendingDamage1Enabled) {
@@ -1057,21 +1074,7 @@
 
         renderHistory();
         updateTurnChip();
-        const bridge = new BattleEmulatorBridge();
-        const sync = bridge.send({
-            currentTurn: state.turnIndex,
-            currentSlot: state.actionIndex + 1,
-            history: state.history.map((item) => ({
-                turn: item.turn,
-                slot: item.slot,
-                actionId: item.actionId,
-                actionLabel: getActionLabel(item.actionId),
-                detail: item.detail,
-                damage: item.damage,
-                target: item.target
-            }))
-        });
-        setBridgeStatus(sync.key, sync.encoded);
+        sendHistory();
     }
 
     function encodeBridgePayload(payload) {

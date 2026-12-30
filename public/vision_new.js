@@ -1004,15 +1004,19 @@ const VisionNew = (() => {
     // Grouped input: enemy-ally-damages-sourceIDs-. Old three-list inputs remain valid.
     function buildGroupedInput(history, h='?', m='?', s='?') {
         const enemy = [], ally = [], damages = [], sources = [];
-        for (const {actionId, damage} of history) {
+        for (const {actionId, damage, target} of history) {
             const action = this.actions[actionId];
             // Never shift later damage values into an unread slot.
             if (!action || action.historyOnly || (action.damage && (!Number.isInteger(damage) || damage < 0))) break;
-            (action.ally ? ally : enemy).push(action.commandId ?? actionId);
+            const id = action.commandId ?? actionId;
+            // Gernick PackHeroAction: bits 13..14 are the selected slot. An
+            // unmarked spell would silently aim at the general while OCR waits.
+            if (action.targetNames && !action.targetNames[target]) break;
+            (action.ally ? ally : enemy).push(action.targetNames ? id | (target << 13) : id);
             if (action.damage) {
                 damages.push(damage);
                 // Grouping actions by side loses who dealt each chronological hit.
-                sources.push(action.commandId ?? actionId);
+                sources.push(id);
             }
         }
         if (!enemy.length && !ally.length) return '';
@@ -1370,7 +1374,16 @@ const VisionNew = (() => {
     ], true);
     const gernick = getBoss({branch:'gerunikku1_new_arugo'});
     gernick.groupBattle = true;
-    gernick.phrases.push('ぶきみなひかり');
+    const gernickTargets = [null, 'てっこうまじんA', 'ゲルニック将軍', 'てっこうまじんB'];
+    for (const id of [71, 72]) gernick.actions[id].targetNames = gernickTargets;
+    gernick.spellTargetFor = text => {
+        // A cover message identifies the original target before the spell
+        // result names the escort. Only the general has a reflecting barrier.
+        if (text.includes('ゲルニック将軍をまもった') || text.includes('光のカベに呪文をはねかえされた')) return 2;
+        const result = /^(ゲルニック将軍|てっこうまじん[ＡＢAB])(?:にはきかなかった|のいきのねをとめた)/.exec(text);
+        return result ? gernickTargets.indexOf(result[1].normalize('NFKC')) : null;
+    };
+    gernick.phrases.push('ぶきみなひかり', 'ゲルニック将軍をまもった', 'にはきかなかった', 'のいきのねをとめた', '光のカベに呪文をはねかえされた');
     gernick.actions[189] = {names:{ja:'混乱・判断不能（あ）'}, ally:true, damage:false};
     gernick.actions[191] = {names:{ja:'混乱・攻撃失敗（あ）'}, ally:true, damage:false, replaces:25};
     gernick.actions[192] = {names:{ja:'混乱・逃走失敗（あ）'}, ally:true, damage:false};
@@ -1770,7 +1783,11 @@ const VisionNew = (() => {
                     if (guarded) {
                         hit('main',text.includes('ひらりと') ? 'mikawasi.png' : 'guard.png');
                         if (counter) matches.main.counter = true;
-                    } else registry.dispatch(text);
+                    } else {
+                        const target = profile?.spellTargetFor?.(text);
+                        if (target) matches.spellTarget = target;
+                        registry.dispatch(text);
+                    }
                     // A few corrupt frames in the middle of こうげき are not
                     // another attack. A result (including a dodge) releases it.
                     const id = candidate?.actionId;
