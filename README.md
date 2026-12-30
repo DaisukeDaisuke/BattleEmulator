@@ -305,6 +305,10 @@ In the Lv8 Wight Knight battle, the hero has 57 attack with a sword and 28 witho
 
 Later battles take this much further. **We consider the weapon and the action together on every turn**, not just when defending. In the Erugiosu searcher we enumerate legal commands with the available equipment states (including bare hands and the Ganann weapon). The battle emulator changes equipment before executing the turn and recalculates the relevant attack/buff state. In Ganasadai's second form we can likewise try a spell, building tension, or other preparation with or without the spear, then equip it again when we need Multithrust.
 
+Erugiosu is a particularly ridiculous example! The optimizer tries to push him into **action table C (`TYPE_2C`)** as quickly as possible. This is the enemy's action table containing Mera Zoma (Kafrizz), not the random number table. Once there, we maintain Magic Mirror and use equipment changes as an instantaneous RNG adjustment to make him cast Mera Zoma into his own reflection as often as possible. This can generate roughly 300 damage per turn from reflected spells alone and defeat him in 15 or so turns. Instead of attacking the final boss ourselves, we are optimizing how efficiently he can attack himself! :)
+
+[Action table C](https://github.com/DaisukeDaisuke/BattleEmulator/blob/erugiosu_new_arugo/BattleEmulator.cpp#L336-L376) · [Magic Mirror reflection](https://github.com/DaisukeDaisuke/BattleEmulator/blob/erugiosu_new_arugo/BattleEmulator.cpp#L1428-L1450) · [Search evaluation for Magic Mirror](https://github.com/DaisukeDaisuke/BattleEmulator/blob/erugiosu_new_arugo/ErugiosuSearch.cpp#L161-L165)
+
 If $A(s)$ is the set of available commands and $E(s)$ the set of available equipment configurations, the searcher's branching factor includes
 
 ```math
