@@ -8,9 +8,9 @@ on:
         required: false
         default: "reokonn_lv8_new_arugo,yo2_lv5_algorithm_v4,bilyouma_new_arugo,zilyadama_new_arugo,nusisama1_v2_new_arugo,zuo_v2_new_arugo,anonn_new_arugo,silyarumana_new_arugo,erusionn_new_arugo,erugiosu_new_arugo,gadonnko_new_arugo,goreonn_new_arugo,gilyumei2_new_arugo,burudoga_v9_new_arugo,baruborosu_new_arugo,erugiosu1_new_arugo,ganasadai1_new_arugo,ganasadai2_new_arugo,gerunikku1_new_arugo,gureinaru_new_arugo,isinobanninn,nusisama2_new_arugo,slime_new_arugo,metaru_new_arugo,kira_ama_new_arugo"
       ui_branch:
-        description: "Branch to take public UI from (default current)"
+        description: "Branch to take public UI from"
         required: false
-        default: ""
+        default: "Frontend"
   push:
     branches: ["webassembly"]
 
@@ -26,33 +26,21 @@ jobs:
     runs-on: ubuntu-slim
     outputs:
       branches_json: ${{ steps.prepare.outputs.branches_json }}
-      ui_branch: ${{ steps.prepare.outputs.ui_branch }}
     steps:
       - name: Prepare matrix
         id: prepare
         env:
-          INPUT_BRANCHES: ${{ github.event.inputs.branches }}
-          INPUT_UI_BRANCH: ${{ github.event.inputs.ui_branch }}
-          REF_NAME: ${{ github.ref_name }}
+          INPUT_BRANCHES: ${{ github.event_name == 'push' && github.ref_name || inputs.branches }}
         run: |
           python - <<'PY'
           import json
           import os
 
-          branches_raw = (os.getenv("INPUT_BRANCHES") or "").strip()
-          if not branches_raw:
-            branches_raw = (os.getenv("REF_NAME") or "").strip()
+          branches_raw = os.environ["INPUT_BRANCHES"].strip() or "bilyouma_new_arugo"
           branches = [b.strip() for b in branches_raw.replace("\n", ",").split(",") if b.strip()]
-
-          ui_branch = (os.getenv("INPUT_UI_BRANCH") or "").strip()
-          if not ui_branch:
-            ui_branch = (os.getenv("REF_NAME") or "").strip()
-          if ui_branch and ui_branch not in branches:
-            branches.append(ui_branch)
 
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
             fh.write(f"branches_json={json.dumps(branches)}\n")
-            fh.write(f"ui_branch={ui_branch}\n")
           PY
 
   build:
@@ -121,7 +109,7 @@ jobs:
       - name: Checkout UI branch
         uses: actions/checkout@v7
         with:
-          ref: ${{ needs.prepare.outputs.ui_branch }}
+          ref: ${{ inputs.ui_branch || 'Frontend' }}
 
       - name: Download branch artifacts
         uses: actions/download-artifact@v8
@@ -142,7 +130,7 @@ jobs:
 
       - name: Merge manifests
         run: |
-          python webassembly/merge_manifests.py public/branches public/emulators.json
+          python tools/merge_manifests.py public/branches public/emulators.json
 
       - name: Install JS minifier
         run: |
