@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="368" viewBox="0 0 720 368" role="img" aria-labelledby="title desc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" text-anchor="middle">
+  <title id="title">Confirming a damage reading across frames</title>
+  <desc id="desc">A first reading of 34 is replaced by 84. A second 84 at the same location confirms the amount. The same message staying on screen is not another attack.</desc>
+  <rect x="0.5" y="0.5" width="719" height="367" rx="12" fill="#0d1117" stroke="#384351"/>
+  <g id="samples">
+    <text x="32" y="38" fill="#f0f6fc" font-size="20" font-weight="700" text-anchor="start">One damage message</text>
+    <text x="688" y="38" fill="#a8b8cb" font-size="17" text-anchor="end">Example at 12 frames/s</text>
+    <path d="M54 85L674.0 85.0" fill="none" stroke="#8296af" stroke-width="2"/>
+    <path d="M683 85L674 80.3L674 89.7Z" fill="#8296af"/>
+    <circle cx="105" cy="85" r="5" fill="#a8b8cb"/>
+    <text x="105" y="72" fill="#a8b8cb" font-size="16">0 ms</text>
+    <rect x="35" y="108" width="140" height="64" rx="7" fill="#161b22" stroke="#384351" stroke-width="1"/>
+    <text x="105" y="149" fill="#a8b8cb" font-size="27" font-weight="700">34</text>
+    <text x="105" y="200" fill="#a8b8cb" font-size="16" font-weight="700">First reading</text>
+    <circle cx="275" cy="85" r="5" fill="#79c0ff"/>
+    <text x="275" y="72" fill="#a8b8cb" font-size="16">83 ms</text>
+    <rect x="205" y="108" width="140" height="64" rx="7" fill="#102b47" stroke="#384351" stroke-width="1"/>
+    <text x="275" y="149" fill="#79c0ff" font-size="27" font-weight="700">84</text>
+    <text x="275" y="200" fill="#79c0ff" font-size="16" font-weight="700">Value changed</text>
+    <circle cx="445" cy="85" r="5" fill="#56dfbc"/>
+    <text x="445" y="72" fill="#a8b8cb" font-size="16">167 ms</text>
+    <rect x="375" y="108" width="140" height="64" rx="7" fill="#0b332d" stroke="#384351" stroke-width="1"/>
+    <text x="445" y="149" fill="#56dfbc" font-size="27" font-weight="700">84</text>
+    <text x="445" y="200" fill="#56dfbc" font-size="16" font-weight="700">Confirmed</text>
+    <circle cx="615" cy="85" r="5" fill="#a8b8cb"/>
+    <text x="615" y="72" fill="#a8b8cb" font-size="16">250 ms</text>
+    <rect x="545" y="108" width="140" height="64" rx="7" fill="#161b22" stroke="#384351" stroke-width="1"/>
+    <text x="615" y="149" fill="#a8b8cb" font-size="27" font-weight="700">84</text>
+    <text x="615" y="200" fill="#a8b8cb" font-size="16" font-weight="700">Still visible</text>
+  </g>
+  <g id="agreement">
+    <path d="M275 212V230H445V212" fill="none" stroke="#56dfbc" stroke-width="2"/>
+    <path d="M360 230L360.0 241.0" fill="none" stroke="#56dfbc" stroke-width="2"/>
+    <path d="M360 250L364.7 241L355.3 241Z" fill="#56dfbc"/>
+    <rect x="155" y="252" width="410" height="53" rx="7" fill="#0b332d"/>
+    <text x="360" y="285" fill="#56dfbc" font-size="20" font-weight="700">Record 84 damage once</text>
+  </g>
+  <text x="360" y="341" fill="#a8b8cb" font-size="16">A changed value restarts the check. Repeated frames add no hits.</text>
+</svg>

@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="525" viewBox="0 0 720 525" role="img" aria-labelledby="title desc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" text-anchor="middle">
+  <title id="title">Phase windows on real hardware</title>
+  <desc id="desc">Use the fixed phase for the first encounter or the reference phase for later encounters. With external timing, first try 65 seeds around each of three predicted centers. The frames are shown separately, not to scale.</desc>
+  <rect x="0.5" y="0.5" width="719" height="524" rx="12" fill="#0d1117" stroke="#384351"/>
+  <g id="fixed-phase">
+    <text x="32" y="37" fill="#79c0ff" font-size="16" font-weight="700" text-anchor="start">First encounter</text>
+    <text x="688" y="37" fill="#a8b8cb" font-size="16" text-anchor="end">Ticks relative to a frame boundary</text>
+    <rect x="104" y="64" width="448" height="30" rx="3" fill="#102b47"/>
+    <path d="M48 79L672 79" fill="none" stroke="#8296af" stroke-width="2"/>
+    <path d="M104 79L552 79" fill="none" stroke="#79c0ff" stroke-width="4"/>
+    <path d="M104 60L104 98" fill="none" stroke="#79c0ff" stroke-width="2"/>
+    <text x="104" y="120" fill="#79c0ff" font-size="17" font-weight="700">−72</text>
+    <path d="M328 60L328 98" fill="none" stroke="#79c0ff" stroke-width="2"/>
+    <text x="328" y="120" fill="#79c0ff" font-size="17" font-weight="700">−40</text>
+    <path d="M552 60L552 98" fill="none" stroke="#79c0ff" stroke-width="2"/>
+    <text x="552" y="120" fill="#79c0ff" font-size="17" font-weight="700">−8</text>
+    <path d="M608 60L608 98" fill="none" stroke="#f0f6fc" stroke-width="2"/>
+    <text x="608" y="120" fill="#f0f6fc" font-size="17" font-weight="700">0</text>
+    <circle cx="328" cy="79" r="5" fill="#79c0ff"/>
+  </g>
+  <path d="M32 142L688 142" fill="none" stroke="#384351" stroke-width="1"/>
+  <g id="relative-phase">
+    <text x="32" y="174" fill="#79c0ff" font-size="16" font-weight="700" text-anchor="start">Reference seed available</text>
+    <text x="688" y="174" fill="#a8b8cb" font-size="16" text-anchor="end">Ticks from the reference phase</text>
+    <rect x="192" y="199" width="336" height="30" rx="3" fill="#102b47"/>
+    <path d="M48 214L672 214" fill="none" stroke="#8296af" stroke-width="2"/>
+    <path d="M192 214L528 214" fill="none" stroke="#79c0ff" stroke-width="4"/>
+    <path d="M192 195L192 233" fill="none" stroke="#79c0ff" stroke-width="2"/>
+    <text x="192" y="255" fill="#79c0ff" font-size="17" font-weight="700">−24</text>
+    <path d="M360 195L360 233" fill="none" stroke="#79c0ff" stroke-width="2"/>
+    <text x="360" y="255" fill="#79c0ff" font-size="17" font-weight="700">0</text>
+    <path d="M528 195L528 233" fill="none" stroke="#79c0ff" stroke-width="2"/>
+    <text x="528" y="255" fill="#79c0ff" font-size="17" font-weight="700">+24</text>
+    <circle cx="360" cy="214" r="5" fill="#79c0ff"/>
+  </g>
+  <path d="M32 276L688 276" fill="none" stroke="#384351" stroke-width="1"/>
+  <g id="external-timer">
+    <text x="32" y="310" fill="#56dfbc" font-size="16" font-weight="700" text-anchor="start">Reference seed + external timer</text>
+    <text x="688" y="310" fill="#a8b8cb" font-size="16" text-anchor="end">Three predicted frames</text>
+    <text x="138" y="350" fill="#f0f6fc" font-size="17" font-weight="700">One earlier</text>
+    <rect x="50" y="364" width="176" height="36" rx="3" fill="#0b332d"/>
+    <path d="M58 370L58 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M68 376L68 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M78 376L78 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M88 376L88 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M98 370L98 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M108 376L108 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M118 376L118 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M128 376L128 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M138 370L138 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M148 376L148 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M158 376L158 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M168 376L168 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M178 370L178 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M188 376L188 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M198 376L198 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M208 376L208 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M218 370L218 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <text x="138" y="426" fill="#56dfbc" font-size="17" font-weight="700">±32 ticks</text>
+    <text x="360" y="350" fill="#f0f6fc" font-size="17" font-weight="700">Estimate</text>
+    <rect x="272" y="364" width="176" height="36" rx="3" fill="#0b332d"/>
+    <path d="M280 370L280 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M290 376L290 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M300 376L300 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M310 376L310 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M320 370L320 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M330 376L330 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M340 376L340 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M350 376L350 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M360 370L360 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M370 376L370 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M380 376L380 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M390 376L390 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M400 370L400 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M410 376L410 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M420 376L420 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M430 376L430 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M440 370L440 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <text x="360" y="426" fill="#56dfbc" font-size="17" font-weight="700">±32 ticks</text>
+    <text x="582" y="350" fill="#f0f6fc" font-size="17" font-weight="700">One later</text>
+    <rect x="494" y="364" width="176" height="36" rx="3" fill="#0b332d"/>
+    <path d="M502 370L502 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M512 376L512 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M522 376L522 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M532 376L532 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M542 370L542 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M552 376L552 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M562 376L562 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M572 376L572 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M582 370L582 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M592 376L592 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M602 376L602 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M612 376L612 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M622 370L622 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M632 376L632 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M642 376L642 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M652 376L652 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <path d="M662 370L662 394" fill="none" stroke="#56dfbc" stroke-width="1.5"/>
+    <text x="582" y="426" fill="#56dfbc" font-size="17" font-weight="700">±32 ticks</text>
+    <text x="360" y="470" fill="#56dfbc" font-size="23" font-weight="700">3 × 65 = 195 seeds</text>
+    <text x="360" y="500" fill="#a8b8cb" font-size="17">No match? Retry with the normal phase window.</text>
+  </g>
+</svg>

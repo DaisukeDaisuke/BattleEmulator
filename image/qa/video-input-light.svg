@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="500" viewBox="0 0 720 500" role="img" aria-labelledby="title desc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" text-anchor="middle">
+  <title id="title">From an OBS frame to battle observations</title>
+  <desc id="desc">Sample the two message lines near the bottom of the frame. Read actions and numbers separately, then confirm them across frames before matching seeds.</desc>
+  <rect x="0.5" y="0.5" width="719" height="499" rx="12" fill="#ffffff" stroke="#d0d7de"/>
+  <g id="capture">
+    <text x="32" y="37" fill="#095fb9" font-size="16" font-weight="700" text-anchor="start">OBS capture</text>
+    <text x="336" y="37" fill="#095fb9" font-size="16" font-weight="700" text-anchor="start">Battle messages</text>
+    <rect x="32" y="56" width="240" height="180" rx="5" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+    <path d="M51 152L253 152" fill="none" stroke="#d0d7de" stroke-width="1"/>
+    <rect x="54" y="76" width="44" height="5" rx="2" fill="#d0d7de"/>
+    <rect x="54" y="87" width="70" height="5" rx="2" fill="#d0d7de"/>
+    <rect x="201" y="76" width="49" height="5" rx="2" fill="#d0d7de"/>
+    <rect x="48" y="198" width="216" height="34" rx="2" fill="#eaf4ff" stroke="#095fb9" stroke-width="1"/>
+    <path d="M264 198L336 63M264 232L336 118" fill="none" stroke="#8193a8" stroke-width="1.5" stroke-dasharray="5 5"/>
+    <rect x="336" y="63" width="352" height="55" rx="3" fill="#eaf4ff" stroke="#095fb9" stroke-width="1"/>
+    <rect x="353" y="77" width="56" height="8" rx="1" fill="#095fb9"/>
+    <rect x="418" y="77" width="78" height="8" rx="1" fill="#095fb9"/>
+    <rect x="505" y="77" width="25" height="8" rx="1" fill="#095fb9"/>
+    <rect x="353" y="96" width="83" height="8" rx="1" fill="#095fb9"/>
+    <rect x="445" y="96" width="38" height="8" rx="1" fill="#095fb9"/>
+    <rect x="492" y="96" width="57" height="8" rx="1" fill="#095fb9"/>
+    <rect x="558" y="96" width="61" height="8" rx="1" fill="#095fb9"/>
+    <text x="152" y="265" fill="#526479" font-size="17">958 × 718 px</text>
+    <text x="512" y="147" fill="#526479" font-size="17">864 × 136 px</text>
+    <path d="M512 159L512.0 177.0" fill="none" stroke="#8193a8" stroke-width="2"/>
+    <path d="M512 186L516.7 177L507.3 177Z" fill="#8193a8"/>
+    <rect x="336" y="188" width="352" height="78" rx="7" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+    <text x="512" y="218" fill="#172438" font-size="18" font-weight="700">Align the DS pixel grid</text>
+    <text x="512" y="246" fill="#526479" font-size="16">Two lines, 217 × 13 samples each</text>
+  </g>
+  <g id="recognition">
+    <path d="M512 266V286H180M512 286H540" fill="none" stroke="#8193a8" stroke-width="2"/>
+    <path d="M180 286L180.0 297.0" fill="none" stroke="#8193a8" stroke-width="2"/>
+    <path d="M180 306L184.7 297L175.3 297Z" fill="#8193a8"/>
+    <rect x="32" y="308" width="296" height="72" rx="7" fill="#eaf4ff"/>
+    <text x="180" y="337" fill="#095fb9" font-size="18" font-weight="700">Read the message</text>
+    <text x="180" y="362" fill="#526479" font-size="16">Action and target</text>
+    <path d="M540 286L540.0 297.0" fill="none" stroke="#8193a8" stroke-width="2"/>
+    <path d="M540 306L544.7 297L535.3 297Z" fill="#8193a8"/>
+    <rect x="392" y="308" width="296" height="72" rx="7" fill="#eaf4ff"/>
+    <text x="540" y="337" fill="#095fb9" font-size="18" font-weight="700">Check the digits</text>
+    <text x="540" y="362" fill="#526479" font-size="16">Damage and amount type</text>
+    <path d="M180 380V400H540V380" fill="none" stroke="#8193a8" stroke-width="2"/>
+    <path d="M360 400L360.0 409.0" fill="none" stroke="#8193a8" stroke-width="2"/>
+    <path d="M360 418L364.7 409L355.3 409Z" fill="#8193a8"/>
+    <rect x="124" y="420" width="472" height="54" rx="7" fill="#e4f7ef"/>
+    <text x="360" y="454" fill="#00705a" font-size="19" font-weight="700">Confirmed events → seed matching</text>
+  </g>
+</svg>

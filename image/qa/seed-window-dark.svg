@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="480" viewBox="0 0 720 480" role="img" aria-labelledby="title desc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" text-anchor="middle">
+  <title id="title">Morag: from observed time to timer ticks</title>
+  <desc id="desc">The full two-second window contains 1,047,311 seeds. The fixed phase leaves 7,684 candidates. Both scans match only seed 66960167.</desc>
+  <rect x="0.5" y="0.5" width="719" height="479" rx="12" fill="#0d1117" stroke="#384351"/>
+  <g id="timer">
+    <text x="32" y="38" fill="#f0f6fc" font-size="21" font-weight="700" text-anchor="start">Morag</text>
+    <text x="688" y="38" fill="#a8b8cb" font-size="18" text-anchor="end">143 s observed  −  15 s offset  =  128 s</text>
+    <rect x="68" y="90" width="73" height="24" rx="2" fill="#102b47"/>
+    <path d="M32 102L688 102" fill="none" stroke="#8296af" stroke-width="2"/>
+    <path d="M69 96L69 109" fill="none" stroke="#8296af" stroke-width="1.5"/>
+    <path d="M105 90L105 114" fill="none" stroke="#79c0ff" stroke-width="1.5"/>
+    <path d="M141 96L141 109" fill="none" stroke="#8296af" stroke-width="1.5"/>
+    <path d="M177 96L177 109" fill="none" stroke="#8296af" stroke-width="1.5"/>
+    <path d="M213 96L213 109" fill="none" stroke="#8296af" stroke-width="1.5"/>
+    <path d="M249 96L249 109" fill="none" stroke="#8296af" stroke-width="1.5"/>
+    <path d="M285 96L285 109" fill="none" stroke="#8296af" stroke-width="1.5"/>
+    <path d="M321 96L321 109" fill="none" stroke="#8296af" stroke-width="1.5"/>
+    <path d="M357 96L357 109" fill="none" stroke="#8296af" stroke-width="1.5"/>
+    <path d="M393 96L393 109" fill="none" stroke="#8296af" stroke-width="1.5"/>
+    <path d="M429 96L429 109" fill="none" stroke="#8296af" stroke-width="1.5"/>
+    <path d="M465 96L465 109" fill="none" stroke="#8296af" stroke-width="1.5"/>
+    <path d="M501 96L501 109" fill="none" stroke="#8296af" stroke-width="1.5"/>
+    <path d="M537 96L537 109" fill="none" stroke="#8296af" stroke-width="1.5"/>
+    <path d="M573 96L573 109" fill="none" stroke="#8296af" stroke-width="1.5"/>
+    <path d="M609 96L609 109" fill="none" stroke="#8296af" stroke-width="1.5"/>
+    <path d="M645 90L645 114" fill="none" stroke="#8296af" stroke-width="1.5"/>
+    <path d="M681 96L681 109" fill="none" stroke="#8296af" stroke-width="1.5"/>
+    <path d="M645 75L114.0 75.0" fill="none" stroke="#79c0ff" stroke-width="2"/>
+    <path d="M105 75L114 79.7L114 70.3Z" fill="#79c0ff"/>
+    <text x="375" y="67" fill="#79c0ff" font-size="16" font-weight="700">15 s</text>
+    <circle cx="105" cy="102" r="5" fill="#79c0ff"/>
+    <circle cx="645" cy="102" r="5" fill="#f0f6fc"/>
+    <text x="645" y="136" fill="#a8b8cb" font-size="17">143 s</text>
+    <text x="105" y="136" fill="#79c0ff" font-size="17" font-weight="700">128 s</text>
+    <path d="M69 116L42 181M141 116L678 181" fill="none" stroke="#8296af" stroke-width="1.5" stroke-dasharray="5 5"/>
+  </g>
+  <g id="search-window">
+    <rect x="42" y="181" width="636" height="36" rx="3" fill="#102b47"/>
+    <path d="M57.9 182L57.9 194" fill="none" stroke="#79c0ff" stroke-width="1"/>
+    <path d="M73.8 182L73.8 194" fill="none" stroke="#79c0ff" stroke-width="1"/>
+    <path d="M89.7 182L89.7 194" fill="none" stroke="#79c0ff" stroke-width="1"/>
+    <path d="M105.6 182L105.6 194" fill="none" stroke="#79c0ff" stroke-width="1"/>
+    <path d="M121.5 182L121.5 216" fill="none" stroke="#79c0ff" stroke-width="1"/>
+    <path d="M137.4 182L137.4 194" fill="none" stroke="#79c0ff" stroke-width="1"/>
+    <path d="M153.3 182L153.3 194" fill="none" stroke="#79c0ff" stroke-width="1"/>
+    <path d="M169.2 182L169.2 194" fill="none" stroke="#79c0ff" stroke-width="1"/>
+    <path d="M185.1 182L185.1 194" fill="none" stroke="#79c0ff" stroke-width="1"/>
+    <path d="M201.0 182L201.0 216" fill="none" stroke="#79c0ff" stroke-width="1"/>
+    <path d="M216.9 182L216.9 194" fill="none" stroke="#79c0ff" stroke-width="1"/>
+    <path d="M232.8 182L232.8 194" fill="none" stroke="#79c0ff" stroke-width="1"/>
+    <path d="M248.7 182L248.7 194" fill="none" stroke="#79c0ff" stroke-width="1"/>
+    <path d="M264.6 182L264.6 194" fill="none" stroke="#79c0ff" stroke-width="1"/>
+    <path d="M280.5 182L280.5 216" fill="none" stroke="#79c0ff" stroke-width="1"/>
+    <path d="M296.4 182L296.4 194" fill="none" stroke="#79c0ff" stroke-width="1"/>
+    <path d="M312.3 182L312.3 194" fill="none" stroke="#79c0ff" stroke-width="1"/>
+    <path d="M328.2 182L328.2 194" fill="none" stroke="#79c0ff" stroke-width="1"/>
+    <path d="M344.1 182L344.1 194" fill="none" stroke="#79c0ff" stroke-width="1"/>
+    <path d="M360.0 182L360.0 216" fill="none" stroke="#79c0ff" stroke-width="1"/>
+    <path d="M375.9 182L375.9 194" fill="none" stroke="#79c0ff" stroke-width="1"/>
+    <path d="M391.8 182L391.8 194" fill="none" stroke="#79c0ff" stroke-width="1"/>
+    <path d="M407.7 182L407.7 194" fill="none" stroke="#79c0ff" stroke-width="1"/>
+    <path d="M423.6 182L423.6 194" fill="none" stroke="#79c0ff" stroke-width="1"/>
+    <path d="M439.5 182L439.5 216" fill="none" stroke="#79c0ff" stroke-width="1"/>
+    <path d="M455.4 182L455.4 194" fill="none" stroke="#79c0ff" stroke-width="1"/>
+    <path d="M471.3 182L471.3 194" fill="none" stroke="#79c0ff" stroke-width="1"/>
+    <path d="M487.2 182L487.2 194" fill="none" stroke="#79c0ff" stroke-width="1"/>
+    <path d="M503.1 182L503.1 194" fill="none" stroke="#79c0ff" stroke-width="1"/>
+    <path d="M519.0 182L519.0 216" fill="none" stroke="#79c0ff" stroke-width="1"/>
+    <path d="M534.9 182L534.9 194" fill="none" stroke="#79c0ff" stroke-width="1"/>
+    <path d="M550.8 182L550.8 194" fill="none" stroke="#79c0ff" stroke-width="1"/>
+    <path d="M566.7 182L566.7 194" fill="none" stroke="#79c0ff" stroke-width="1"/>
+    <path d="M582.6 182L582.6 194" fill="none" stroke="#79c0ff" stroke-width="1"/>
+    <path d="M598.5 182L598.5 216" fill="none" stroke="#79c0ff" stroke-width="1"/>
+    <path d="M614.4 182L614.4 194" fill="none" stroke="#79c0ff" stroke-width="1"/>
+    <path d="M630.3 182L630.3 194" fill="none" stroke="#79c0ff" stroke-width="1"/>
+    <path d="M646.2 182L646.2 194" fill="none" stroke="#79c0ff" stroke-width="1"/>
+    <path d="M662.1 182L662.1 194" fill="none" stroke="#79c0ff" stroke-width="1"/>
+    <path d="M42 216L678 216" fill="none" stroke="#79c0ff" stroke-width="2"/>
+    <circle cx="42" cy="216" r="6" fill="#79c0ff"/>
+    <circle cx="678" cy="216" r="5" fill="#0d1117" stroke="#79c0ff" stroke-width="2"/>
+    <text x="42" y="246" fill="#f0f6fc" font-size="18" font-weight="700" text-anchor="start">127 s</text>
+    <text x="360" y="246" fill="#f0f6fc" font-size="18" font-weight="700">128 s</text>
+    <text x="678" y="246" fill="#f0f6fc" font-size="18" font-weight="700" text-anchor="end">129 s</text>
+    <text x="42" y="273" fill="#a8b8cb" font-size="17" font-family="monospace" text-anchor="start">66,504,308</text>
+    <text x="678" y="273" fill="#a8b8cb" font-size="17" font-family="monospace" text-anchor="end">67,551,619</text>
+    <text x="360" y="273" fill="#a8b8cb" font-size="16">timer ticks</text>
+  </g>
+  <rect x="39" y="296" width="310" height="71" rx="7" fill="#102b47"/>
+  <text x="194" y="322" fill="#79c0ff" font-size="16" font-weight="700">Full range</text>
+  <text x="194" y="350" fill="#f0f6fc" font-size="19" font-weight="700">1,047,311 candidates</text>
+  <rect x="371" y="296" width="310" height="71" rx="7" fill="#102b47"/>
+  <text x="526" y="322" fill="#79c0ff" font-size="16" font-weight="700">Fixed phase</text>
+  <text x="526" y="350" fill="#f0f6fc" font-size="19" font-weight="700">7,684 candidates</text>
+  <path d="M194 367V385H526V367" fill="none" stroke="#8296af" stroke-width="2"/>
+  <path d="M360 385L360.0 395.0" fill="none" stroke="#8296af" stroke-width="2"/>
+  <path d="M360 404L364.7 395L355.3 395Z" fill="#8296af"/>
+  <rect x="99" y="406" width="522" height="51" rx="7" fill="#0b332d"/>
+  <text x="360" y="439" fill="#56dfbc" font-size="19" font-weight="700">One match in both scans: seed 66960167</text>
+</svg>

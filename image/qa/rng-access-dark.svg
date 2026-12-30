@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="466" viewBox="0 0 720 466" role="img" aria-labelledby="title desc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" text-anchor="middle">
+  <title id="title">Generating draws on demand versus reusing a C table</title>
+  <desc id="desc">For matching, stop when an observation disagrees. For search, reuse the same table for all commands. Different commands can leave the cursor at different positions.</desc>
+  <rect x="0.5" y="0.5" width="719" height="465" rx="12" fill="#0d1117" stroke="#384351"/>
+  <g id="stream">
+    <text x="32" y="36" fill="#79c0ff" font-size="16" font-weight="700" text-anchor="start">BruteForcer</text>
+    <text x="688" y="36" fill="#a8b8cb" font-size="17" text-anchor="end">One observation history, many seeds</text>
+    <text x="35" y="86" fill="#f0f6fc" font-size="17" font-weight="700" text-anchor="start">Seed A</text>
+    <rect x="146" y="64" width="46" height="32" rx="4" fill="#102b47"/>
+    <text x="169" y="86" fill="#79c0ff" font-size="16" font-weight="700">1</text>
+    <rect x="201" y="64" width="46" height="32" rx="4" fill="#411e23"/>
+    <path d="M219 75l10 10m0 -10l-10 10" fill="none" stroke="#ff938b" stroke-width="2.6"/>
+    <path d="M265 80L293 80" fill="none" stroke="#384351" stroke-width="2" stroke-dasharray="4 4"/>
+    <path d="M320 80L348 80" fill="none" stroke="#384351" stroke-width="2" stroke-dasharray="4 4"/>
+    <path d="M375 80L403 80" fill="none" stroke="#384351" stroke-width="2" stroke-dasharray="4 4"/>
+    <path d="M430 80L458 80" fill="none" stroke="#384351" stroke-width="2" stroke-dasharray="4 4"/>
+    <path d="M485 80L513 80" fill="none" stroke="#384351" stroke-width="2" stroke-dasharray="4 4"/>
+    <text x="556" y="86" fill="#ff938b" font-size="17" font-weight="700" text-anchor="start">Mismatch</text>
+    <text x="35" y="131" fill="#f0f6fc" font-size="17" font-weight="700" text-anchor="start">Seed B</text>
+    <rect x="146" y="109" width="46" height="32" rx="4" fill="#102b47"/>
+    <text x="169" y="131" fill="#79c0ff" font-size="16" font-weight="700">1</text>
+    <rect x="201" y="109" width="46" height="32" rx="4" fill="#102b47"/>
+    <text x="224" y="131" fill="#79c0ff" font-size="16" font-weight="700">2</text>
+    <rect x="256" y="109" width="46" height="32" rx="4" fill="#102b47"/>
+    <text x="279" y="131" fill="#79c0ff" font-size="16" font-weight="700">3</text>
+    <rect x="311" y="109" width="46" height="32" rx="4" fill="#411e23"/>
+    <path d="M329 120l10 10m0 -10l-10 10" fill="none" stroke="#ff938b" stroke-width="2.6"/>
+    <path d="M375 125L403 125" fill="none" stroke="#384351" stroke-width="2" stroke-dasharray="4 4"/>
+    <path d="M430 125L458 125" fill="none" stroke="#384351" stroke-width="2" stroke-dasharray="4 4"/>
+    <path d="M485 125L513 125" fill="none" stroke="#384351" stroke-width="2" stroke-dasharray="4 4"/>
+    <text x="556" y="131" fill="#ff938b" font-size="17" font-weight="700" text-anchor="start">Mismatch</text>
+    <text x="35" y="176" fill="#f0f6fc" font-size="17" font-weight="700" text-anchor="start">Seed C</text>
+    <rect x="146" y="154" width="46" height="32" rx="4" fill="#0b332d"/>
+    <text x="169" y="176" fill="#56dfbc" font-size="16" font-weight="700">1</text>
+    <rect x="201" y="154" width="46" height="32" rx="4" fill="#0b332d"/>
+    <text x="224" y="176" fill="#56dfbc" font-size="16" font-weight="700">2</text>
+    <rect x="256" y="154" width="46" height="32" rx="4" fill="#0b332d"/>
+    <text x="279" y="176" fill="#56dfbc" font-size="16" font-weight="700">3</text>
+    <rect x="311" y="154" width="46" height="32" rx="4" fill="#0b332d"/>
+    <text x="334" y="176" fill="#56dfbc" font-size="16" font-weight="700">4</text>
+    <rect x="366" y="154" width="46" height="32" rx="4" fill="#0b332d"/>
+    <text x="389" y="176" fill="#56dfbc" font-size="16" font-weight="700">5</text>
+    <rect x="421" y="154" width="46" height="32" rx="4" fill="#0b332d"/>
+    <text x="444" y="176" fill="#56dfbc" font-size="16" font-weight="700">6</text>
+    <rect x="476" y="154" width="46" height="32" rx="4" fill="#0b332d"/>
+    <text x="499" y="176" fill="#56dfbc" font-size="16" font-weight="700">7</text>
+    <text x="556" y="176" fill="#56dfbc" font-size="17" font-weight="700" text-anchor="start">Match</text>
+  </g>
+  <path d="M32 210L688 210" fill="none" stroke="#384351" stroke-width="1"/>
+  <g id="shared-table">
+    <text x="32" y="245" fill="#56dfbc" font-size="16" font-weight="700" text-anchor="start">Searcher</text>
+    <text x="688" y="245" fill="#a8b8cb" font-size="17" text-anchor="end">One seed, many commands</text>
+    <text x="35" y="297" fill="#f0f6fc" font-size="17" font-weight="700" text-anchor="start">Seed C</text>
+    <rect x="146" y="275" width="46" height="32" rx="4" fill="#0b332d"/>
+    <text x="169" y="297" fill="#56dfbc" font-size="16" font-weight="700">1</text>
+    <rect x="201" y="275" width="46" height="32" rx="4" fill="#0b332d"/>
+    <text x="224" y="297" fill="#56dfbc" font-size="16" font-weight="700">2</text>
+    <rect x="256" y="275" width="46" height="32" rx="4" fill="#0b332d"/>
+    <text x="279" y="297" fill="#56dfbc" font-size="16" font-weight="700">3</text>
+    <rect x="311" y="275" width="46" height="32" rx="4" fill="#0b332d"/>
+    <text x="334" y="297" fill="#56dfbc" font-size="16" font-weight="700">4</text>
+    <rect x="366" y="275" width="46" height="32" rx="4" fill="#0b332d"/>
+    <text x="389" y="297" fill="#56dfbc" font-size="16" font-weight="700">5</text>
+    <rect x="421" y="275" width="46" height="32" rx="4" fill="#0b332d"/>
+    <text x="444" y="297" fill="#56dfbc" font-size="16" font-weight="700">6</text>
+    <rect x="476" y="275" width="46" height="32" rx="4" fill="#0b332d"/>
+    <text x="499" y="297" fill="#56dfbc" font-size="16" font-weight="700">7</text>
+    <text x="556" y="297" fill="#56dfbc" font-size="17" font-weight="700" text-anchor="start">C table</text>
+    <text x="35" y="350" fill="#f0f6fc" font-size="17" font-weight="700" text-anchor="start">Attack</text>
+    <path d="M169 345L389 345" fill="none" stroke="#56dfbc" stroke-width="2"/>
+    <circle cx="169" cy="345" r="5" fill="#56dfbc"/>
+    <circle cx="224" cy="345" r="5" fill="#56dfbc"/>
+    <circle cx="279" cy="345" r="5" fill="#56dfbc"/>
+    <circle cx="334" cy="345" r="5" fill="#56dfbc"/>
+    <circle cx="389" cy="345" r="5" fill="#56dfbc"/>
+    <path d="M389 345L426.0 345.0" fill="none" stroke="#56dfbc" stroke-width="2"/>
+    <path d="M435 345L426 340.3L426 349.7Z" fill="#56dfbc"/>
+    <circle cx="444" cy="345" r="6" fill="#0d1117" stroke="#56dfbc" stroke-width="2"/>
+    <text x="462" y="350" fill="#56dfbc" font-size="16" text-anchor="start">next draw</text>
+    <text x="35" y="395" fill="#f0f6fc" font-size="17" font-weight="700" text-anchor="start">Defend</text>
+    <path d="M169 390L279 390" fill="none" stroke="#56dfbc" stroke-width="2"/>
+    <circle cx="169" cy="390" r="5" fill="#56dfbc"/>
+    <circle cx="224" cy="390" r="5" fill="#56dfbc"/>
+    <circle cx="279" cy="390" r="5" fill="#56dfbc"/>
+    <path d="M279 390L316.0 390.0" fill="none" stroke="#56dfbc" stroke-width="2"/>
+    <path d="M325 390L316 385.3L316 394.7Z" fill="#56dfbc"/>
+    <circle cx="334" cy="390" r="6" fill="#0d1117" stroke="#56dfbc" stroke-width="2"/>
+    <text x="352" y="395" fill="#56dfbc" font-size="16" text-anchor="start">next draw</text>
+    <text x="360" y="440" fill="#a8b8cb" font-size="16">Illustrative draw positions. Both commands reuse the same values.</text>
+  </g>
+</svg>

@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="565" viewBox="0 0 720 565" role="img" aria-labelledby="title desc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" text-anchor="middle">
+  <title id="title">Resolving camera uncertainty on the DS</title>
+  <desc id="desc">At seed 95000000, casting Zaki on guard B is safe across the modeled histories. Observing 216 or 298 remaining HP lets the emulator discard incompatible histories and replan.</desc>
+  <rect x="0.5" y="0.5" width="719" height="564" rx="12" fill="#ffffff" stroke="#d0d7de"/>
+  <g id="hidden-state">
+    <text x="32" y="38" fill="#172438" font-size="20" font-weight="700" text-anchor="start">Gernick</text>
+    <text x="688" y="38" fill="#526479" font-size="18" font-family="monospace" text-anchor="end">Seed 95000000</text>
+    <text x="360" y="84" fill="#172438" font-size="20" font-weight="700">Turn 1 · Defense Champion → 301 HP</text>
+    <path d="M360 99V114H180M360 114H540" fill="none" stroke="#8193a8" stroke-width="2"/>
+    <path d="M180 114L180.0 126.0" fill="none" stroke="#8193a8" stroke-width="2"/>
+    <path d="M180 135L184.7 126L175.3 126Z" fill="#8193a8"/>
+    <rect x="54" y="137" width="252" height="48" rx="7" fill="#eaf4ff"/>
+    <text x="180" y="168" fill="#095fb9" font-size="18" font-weight="700">Camera history A</text>
+    <path d="M540 114L540.0 126.0" fill="none" stroke="#8193a8" stroke-width="2"/>
+    <path d="M540 135L544.7 126L535.3 126Z" fill="#8193a8"/>
+    <rect x="414" y="137" width="252" height="48" rx="7" fill="#eaf4ff"/>
+    <text x="540" y="168" fill="#095fb9" font-size="18" font-weight="700">Camera history B</text>
+    <path d="M180 185V206H540V185" fill="none" stroke="#8193a8" stroke-width="2"/>
+    <path d="M360 206L360.0 218.0" fill="none" stroke="#8193a8" stroke-width="2"/>
+    <path d="M360 227L364.7 218L355.3 218Z" fill="#8193a8"/>
+  </g>
+  <g id="common-action">
+    <rect x="158" y="229" width="404" height="76" rx="7" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+    <text x="360" y="257" fill="#526479" font-size="16">Turn 2 · Common command</text>
+    <text x="360" y="286" fill="#172438" font-size="20" font-weight="700">Cast Zaki on guard B</text>
+    <path d="M360 305L360.0 320.0" fill="none" stroke="#8193a8" stroke-width="2"/>
+    <path d="M360 329L364.7 320L355.3 320Z" fill="#8193a8"/>
+    <text x="360" y="356" fill="#172438" font-size="18" font-weight="700">Which result appeared on the DS?</text>
+  </g>
+  <g id="observed-outcomes">
+    <path d="M360 372V386H180M360 386H540" fill="none" stroke="#00705a" stroke-width="2"/>
+    <path d="M180 386L180.0 398.0" fill="none" stroke="#00705a" stroke-width="2"/>
+    <path d="M180 407L184.7 398L175.3 398Z" fill="#00705a"/>
+    <rect x="32" y="409" width="296" height="88" rx="7" fill="#e4f7ef"/>
+    <text x="180" y="441" fill="#172438" font-size="17" font-weight="700">[1] Merami first</text>
+    <text x="180" y="477" fill="#00705a" font-size="23" font-weight="700">216 HP</text>
+    <path d="M540 386L540.0 398.0" fill="none" stroke="#00705a" stroke-width="2"/>
+    <path d="M540 407L544.7 398L535.3 398Z" fill="#00705a"/>
+    <rect x="392" y="409" width="296" height="88" rx="7" fill="#e4f7ef"/>
+    <text x="540" y="441" fill="#172438" font-size="17" font-weight="700">[2] Zaki first</text>
+    <text x="540" y="477" fill="#00705a" font-size="23" font-weight="700">298 HP</text>
+    <text x="360" y="538" fill="#526479" font-size="16">Keep the histories that match the observed result and search again.</text>
+  </g>
+</svg>

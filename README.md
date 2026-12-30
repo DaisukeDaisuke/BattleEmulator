@@ -102,6 +102,11 @@ floor(129 × 523655.96875) = 67,551,619
 [66,504,308, 67,551,619) = 1,047,311 candidates
 ```
 
+![Morag: the full scan checks 1,047,311 seeds and the fixed phase checks 7,684. Both match only seed 66960167.](./image/qa/seed-window-dark.svg#gh-dark-mode-only)
+![Morag: the full scan checks 1,047,311 seeds and the fixed phase checks 7,684. Both match only seed 66960167.](./image/qa/seed-window-light.svg#gh-light-mode-only)
+
+[Timer constants](./public/app.js#L52-L65) · [Time to seed range](./public/app.js#L1437-L1463) · [WASM build 52686110500-1](#benchmark) · [Run this example][morag]
+
 Each candidate is executed until the first disagreement with the observed battle. There is no reason to simulate the next ten turns of a seed that already produced the wrong damage on the first turn.
 
 It is also important **not to stop at the first matching seed**. A short observation can be reproduced by several seeds. The first match is not necessarily the correct one.
@@ -179,13 +184,21 @@ C_j=S_0+\mathrm{round}\left(\frac{(\hat{k}+j)\cdot280095}{32}\right),
 
 **We have reduced the search space to roughly 1/3000 of a one-second unfiltered search, without optimizing a single instruction of the C++ emulator.** A 2-second interval starts at roughly one million candidates; the same prediction still needs only 195.
 
-Phase identification relies on the timing of an actual DS. DeSmuME does not implement these timers correctly for this purpose, so for emulator-generated observations we must brute-force the time interval instead. Some of the hard-coded seeds in the battle branches have offsets of 200–2000 ticks from the frame boundary: a clear signature of emulator-derived samples in this project. For example, the Ragin' Contagion demo seed `0xa467660` has $\phi(S)=+264.46875$, far outside the hardware window. Turn phase filtering off for that demo!
+![Fixed and relative phase windows, and the three 65-seed windows predicted by the external timer.](./image/qa/phase-windows-dark.svg#gh-dark-mode-only)
+![Fixed and relative phase windows, and the three 65-seed windows predicted by the external timer.](./image/qa/phase-windows-light.svg#gh-light-mode-only)
 
-[Timer and phase implementation](./public/app.js#L1313-L1480) · [External timing and search](./public/app.js#L1893-L2026)
+[Predicted frames](./public/app.js#L1328-L1347) · [Phase windows](./public/app.js#L1465-L1480) · [Reference phase](./public/app.js#L1896-L1900) · [Retry on zero matches](./public/app.js#L1975-L2001)
+
+Phase identification relies on the timing of an actual DS. DeSmuME does not implement these timers correctly for this purpose, so for emulator-generated observations we must brute-force the time interval instead. Some of the hard-coded seeds in the battle branches have offsets of 200–2000 ticks from the frame boundary: a clear signature of emulator-derived samples in this project. For example, the Ragin' Contagion demo seed `0xa467660` has $\phi(S)=+264.46875$, far outside the hardware window. Turn phase filtering off for that demo!
 
 ### Why do we use brute force instead of a rainbow table?
 
 What if we calculate all the answers in advance?
+
+![A day of seeds takes 362 GB at eight bytes each, before accounting for different command sequences.](./image/qa/precomputation-dark.svg#gh-dark-mode-only)
+![A day of seeds takes 362 GB at eight bytes each, before accounting for different command sequences.](./image/qa/precomputation-light.svg#gh-light-mode-only)
+
+[Timer frequency](./public/app.js#L64-L65) · [Expanding legal commands](https://github.com/DaisukeDaisuke/BattleEmulator/blob/28f5480df78435952970cc95e5d26f42a938caff/BilyoumaSearch.cpp#L297-L312)
 
 A seed alone isn't an answer: the observations depend on which commands the player chooses, whether the hero moves first, how many random values each action consumes, and so on. Even if we stored just eight bytes per seed, one day's worth of timer values would be
 
@@ -225,6 +238,11 @@ The Searcher cannot stop in the middle of a turn. Each candidate command leads t
 | Execution | Stop on first mismatch or end of observation | Complete transition |
 | Output | Match/no match | State, recorded events and cost |
 | RNG | Generate only as requested | Precompute and reuse the sequence |
+
+![Matching stops at the first mismatch. Search branches reuse the same random values but advance different distances.](./image/qa/rng-access-dark.svg#gh-dark-mode-only)
+![Matching stops at the first mismatch. Search branches reuse the same random values but advance different distances.](./image/qa/rng-access-light.svg#gh-light-mode-only)
+
+[Streaming and cached draws](https://github.com/DaisukeDaisuke/BattleEmulator/blob/28f5480df78435952970cc95e5d26f42a938caff/lcg.h#L53-L77) · [Table initialization](https://github.com/DaisukeDaisuke/BattleEmulator/blob/28f5480df78435952970cc95e5d26f42a938caff/lcg.cpp#L30-L63)
 
 Why precompute the RNG only for the Searcher? Because thousands of different branches keep returning to the same positions in the same C table. For seed matching we rarely need enough of any one table to justify constructing it in the first place.
 
@@ -266,6 +284,11 @@ Consider a random choice with m = 2 and a high word of `0x7fffffc0` (2147483584)
 | Rounded binary32 unit | 0.5 |
 | Rounded unit × 2, converted to integer | 1 |
 
+![At 0x7fffffc0, binary32 rounding changes the two-way choice from 0 to 1.](./image/qa/binary32-dark.svg#gh-dark-mode-only)
+![At 0x7fffffc0, binary32 rounding changes the two-way choice from 0 to 1.](./image/qa/binary32-light.svg#gh-light-mode-only)
+
+[Binary32 conversion](https://github.com/DaisukeDaisuke/BattleEmulator/blob/28f5480df78435952970cc95e5d26f42a938caff/RandomScale.h#L10-L15) · [Two-way threshold](https://github.com/DaisukeDaisuke/BattleEmulator/blob/28f5480df78435952970cc95e5d26f42a938caff/RandomScale.h#L105-L108)
+
 The old approximation places this value on one side of the decision boundary; the actual rounded computation places it on the other.
 
 One incorrect branch can invalidate the rest of a battle. If the two enemy actions consume different numbers of random values, even the subsequent RNG position can become wrong.
@@ -295,13 +318,21 @@ Here is a particularly interesting example from Gernick (ゲルニック将軍).
 
 The emulator needs to compare 84 against the observation, while subtracting **46 and 122** from the two enemies' individual HP. Subtracting 84 from both would give us the correct display and the wrong battle!
 
-[See Gernick's HP updates and display calculation](https://github.com/DaisukeDaisuke/BattleEmulator/blob/gerunikku1_new_arugo/BattleEmulator.cpp#L1222-L1244)
+![Multithrust subtracts 46 and 122 HP from separate targets but displays their average, 84.](./image/qa/multithrust-dark.svg#gh-dark-mode-only)
+![Multithrust subtracts 46 and 122 HP from separate targets but displays their average, 84.](./image/qa/multithrust-light.svg#gh-light-mode-only)
+
+[Damage per target](https://github.com/DaisukeDaisuke/BattleEmulator/blob/25f8beb39a2901dcfef3e9b35833141756788ae9/BattleEmulator.cpp#L2329-L2360) · [Displayed average and HP updates](https://github.com/DaisukeDaisuke/BattleEmulator/blob/25f8beb39a2901dcfef3e9b35833141756788ae9/BattleEmulator.cpp#L1222-L1244)
 
 ### Why does the optimizer keep changing the hero's equipment?
 
 Because equipping a weapon is also a way of manipulating the RNG!
 
 In the Lv8 Wight Knight battle, the hero has 57 attack with a sword and 28 without it. Even when defending, the game performs a damage calculation against the hero's own defense. Removing the sword can make that computation consume one fewer random number. We can equip it again on the next turn, but the random number position is now different.
+
+![Defending without the sword can leave the RNG cursor one draw behind the equipped case.](./image/qa/equipment-dark.svg#gh-dark-mode-only)
+![Defending without the sword can leave the RNG cursor one draw behind the equipped case.](./image/qa/equipment-light.svg#gh-light-mode-only)
+
+[Lv8 attack values](https://github.com/DaisukeDaisuke/BattleEmulator/blob/a3801c2914257a86c763a1875c6eb4a116791c8b/BattleEmulator.h#L30-L39) · [Defend rolls](https://github.com/DaisukeDaisuke/BattleEmulator/blob/a3801c2914257a86c763a1875c6eb4a116791c8b/BattleEmulator.cpp#L1080-L1102) · [Weapon choices][knight-search]
 
 Later battles take this much further. **We consider the weapon and the action together on every turn**, not just when defending. In the Erugiosu searcher we enumerate legal commands with the available equipment states (including bare hands and the Ganann weapon). The battle emulator changes equipment before executing the turn and recalculates the relevant attack/buff state. In Ganasadai's second form we can likewise try a spell, building tension, or other preparation with or without the spear, then equip it again when we need Multithrust.
 
@@ -317,7 +348,7 @@ If $A(s)$ is the set of available commands and $E(s)$ the set of available equip
 
 Not simply $|A(s)|$. The hero's damage may be the same this turn, but a single different RNG consumption can completely change the next five turns. This is why we search equipment changes, rather than hard-code a rule such as "always equip the strongest weapon."
 
-[Wight Knight example][knight-search] · [Erugiosu equipment/action expansion](https://github.com/DaisukeDaisuke/BattleEmulator/blob/erugiosu_new_arugo/ErugiosuSearch.cpp#L330-L356) · [Ganasadai's second form](https://github.com/DaisukeDaisuke/BattleEmulator/blob/ganasadai2_new_arugo/Ganasadai2Search.cpp#L407-L429)
+[Erugiosu equipment/action expansion](https://github.com/DaisukeDaisuke/BattleEmulator/blob/erugiosu_new_arugo/ErugiosuSearch.cpp#L330-L356) · [Ganasadai's second form](https://github.com/DaisukeDaisuke/BattleEmulator/blob/ganasadai2_new_arugo/Ganasadai2Search.cpp#L407-L429)
 
 ### How does video recognition work?
 
@@ -332,6 +363,11 @@ And, rather amusingly, our text OCR can run at up to **12 frames per second on t
 **We are not trying to read arbitrary Japanese text. We are reading DQIX!**
 
 The battle messages use a known 12-pixel font, appear on two lines in a predictable part of the screen, and contain a surprisingly small set of phrases.
+
+![The reader crops the two message lines from OBS, checks actions and numbers separately, and sends confirmed events to seed matching.](./image/qa/video-input-dark.svg#gh-dark-mode-only)
+![The reader crops the two message lines from OBS, checks actions and numbers separately, and sends confirmed events to seed matching.](./image/qa/video-input-light.svg#gh-light-mode-only)
+
+[Capture size](./public/vision.js#L39-L40) · [Message crop](./public/vision_new.js#L127-L130) · [Grid sampling](./public/vision_new.js#L298-L319) · [Frame processing](./public/vision.js#L1249-L1268)
 
 #### How do we recognize the characters?
 
@@ -349,6 +385,11 @@ g_{u,v}=\sum_{i=0}^{1}\sum_{j=0}^{1}B_{2u+i,2v+j},
 ```
 
 We have reduced the character to just **36 numbers, each between 0 and 4**. A little compression noise that moves a stroke within a block does not even change the feature!
+
+![A 12 by 12 example glyph becomes 36 ink counts. The outlined two-by-two block contains three ink pixels.](./image/qa/glyph-features-dark.svg#gh-dark-mode-only)
+![A 12 by 12 example glyph becomes 36 ink counts. The outlined two-by-two block contains three ink pixels.](./image/qa/glyph-features-light.svg#gh-light-mode-only)
+
+[Block counts](./public/vision_new.js#L14-L22) · [Dictionary comparison](./public/vision_new.js#L40-L54)
 
 To recognize a character, the classifier finds the nearest feature vector in the shared battle-font dictionary:
 
@@ -377,6 +418,11 @@ Both the action recognizer and the numeric tracker wait for agreement across suc
 ```
 
 so we can obtain a second reading about 83 ms later. Repeated frames and repeated messages are handled by the battle history tracker rather than counted as additional attacks.
+
+![The readings 34, 84, 84, 84 confirm a single damage event of 84.](./image/qa/damage-tracking-dark.svg#gh-dark-mode-only)
+![The readings 34, 84, 84, 84 confirm a single damage event of 84.](./image/qa/damage-tracking-light.svg#gh-light-mode-only)
+
+[Inspection rate](./public/vision.js#L512-L516) · [Reading confirmation](./public/vision_new.js#L590-L602) · [Applying damage once](./public/vision.js#L988-L1022)
 
 Adding another boss now mostly means describing its text phrases, the corresponding action IDs, and any special battle rules, rather than collecting a new image for every action and every variant of the message. The shared character dictionary does the recognition work. The boss name and the entrance message even let us select the appropriate emulator automatically!
 
@@ -474,6 +520,11 @@ For example, in the Gernick benchmark at seed 95000000, the Searcher actually re
 |---|---:|
 | Observation 1 | 216 |
 | Observation 2 | 298 |
+
+![Gernick: cast Zaki on guard B, then use the observed 216 or 298 HP to narrow the camera histories.](./image/qa/camera-branches-dark.svg#gh-dark-mode-only)
+![Gernick: cast Zaki on guard B, then use the observed 216 or 298 HP to narrow the camera histories.](./image/qa/camera-branches-light.svg#gh-light-mode-only)
+
+[Common command checks](https://github.com/DaisukeDaisuke/BattleEmulator/blob/25f8beb39a2901dcfef3e9b35833141756788ae9/GerunikkuSearch.cpp#L594-L618) · [Grouping visible results](https://github.com/DaisukeDaisuke/BattleEmulator/blob/25f8beb39a2901dcfef3e9b35833141756788ae9/main.cpp#L374-L418) · [Benchmark conditions](#benchmark)
 
 We don't have to read the game's stack or even know where the camera pointed. Just execute the common command and measure what happened in the battle! The observed actions and damage distinguish the two outcomes, and we can resume the search with the corresponding history.
 

@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="405" viewBox="0 0 720 405" role="img" aria-labelledby="title desc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" text-anchor="middle">
+  <title id="title">One displayed average, two HP updates</title>
+  <desc id="desc">The armored enemy loses 46 HP and Gernick loses 122 HP. The observed damage is the average, 84, not the damage to either target.</desc>
+  <rect x="0.5" y="0.5" width="719" height="404" rx="12" fill="#0d1117" stroke="#384351"/>
+  <g id="hits">
+    <text x="360" y="39" fill="#f0f6fc" font-size="21" font-weight="700">Multithrust</text>
+    <path d="M360 52V68H180M360 68H540" fill="none" stroke="#8296af" stroke-width="2"/>
+    <path d="M180 68L180.0 80.0" fill="none" stroke="#8296af" stroke-width="2"/>
+    <path d="M180 89L184.7 80L175.3 80Z" fill="#8296af"/>
+    <rect x="37" y="91" width="286" height="83" rx="7" fill="#102b47"/>
+    <text x="180" y="121" fill="#79c0ff" font-size="18" font-weight="700">Armored enemy</text>
+    <text x="180" y="154" fill="#f0f6fc" font-size="21" font-weight="700">46 damage</text>
+    <path d="M180 175L180.0 208.0" fill="none" stroke="#79c0ff" stroke-width="2"/>
+    <path d="M180 217L184.7 208L175.3 208Z" fill="#79c0ff"/>
+    <text x="180" y="243" fill="#79c0ff" font-size="21" font-weight="700">HP − 46</text>
+    <path d="M540 68L540.0 80.0" fill="none" stroke="#8296af" stroke-width="2"/>
+    <path d="M540 89L544.7 80L535.3 80Z" fill="#8296af"/>
+    <rect x="397" y="91" width="286" height="83" rx="7" fill="#102b47"/>
+    <text x="540" y="121" fill="#79c0ff" font-size="18" font-weight="700">Gernick</text>
+    <text x="540" y="154" fill="#f0f6fc" font-size="21" font-weight="700">122 damage</text>
+    <path d="M540 175L540.0 208.0" fill="none" stroke="#79c0ff" stroke-width="2"/>
+    <path d="M540 217L544.7 208L535.3 208Z" fill="#79c0ff"/>
+    <text x="540" y="243" fill="#79c0ff" font-size="21" font-weight="700">HP − 122</text>
+  </g>
+  <g id="display">
+    <path d="M268 174V193H452V174" fill="none" stroke="#56dfbc" stroke-width="2"/>
+    <path d="M360 193L360.0 253.0" fill="none" stroke="#56dfbc" stroke-width="2"/>
+    <path d="M360 262L364.7 253L355.3 253Z" fill="#56dfbc"/>
+    <rect x="152" y="264" width="416" height="81" rx="7" fill="#0b332d"/>
+    <text x="360" y="294" fill="#56dfbc" font-size="17" font-weight="700">Displayed average</text>
+    <text x="360" y="327" fill="#f0f6fc" font-size="22" font-weight="700">(46 + 122) / 2 = 84</text>
+    <text x="360" y="378" fill="#a8b8cb" font-size="17">Compare 84 with the observation. Keep both HP updates.</text>
+  </g>
+</svg>

@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="463" viewBox="0 0 720 463" role="img" aria-labelledby="title desc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" text-anchor="middle">
+  <title id="title">A value just above the binary32 midpoint</title>
+  <desc id="desc">The high word divided by 2³² − 1 lies just above the midpoint between two binary32 values and rounds to 0.5. Scaling by two then gives 1, while integer scaling gives 0.</desc>
+  <rect x="0.5" y="0.5" width="719" height="462" rx="12" fill="#ffffff" stroke="#d0d7de"/>
+  <g id="boundary">
+    <text x="32" y="37" fill="#172438" font-size="20" font-weight="700" text-anchor="start">Two-way choice</text>
+    <text x="688" y="37" fill="#526479" font-size="18" font-family="monospace" text-anchor="end">x = 0x7fffffc0</text>
+    <rect x="66" y="85" width="294" height="24" rx="1" fill="#eaf4ff"/>
+    <rect x="360" y="85" width="294" height="24" rx="1" fill="#e4f7ef"/>
+    <path d="M66 97L654 97" fill="none" stroke="#8193a8" stroke-width="1.5"/>
+    <path d="M360 79L360 115" fill="none" stroke="#172438" stroke-width="1.5"/>
+    <rect x="66" y="176" width="294" height="24" rx="1" fill="#eaf4ff"/>
+    <rect x="360" y="176" width="294" height="24" rx="1" fill="#e4f7ef"/>
+    <path d="M66 188L654 188" fill="none" stroke="#8193a8" stroke-width="1.5"/>
+    <path d="M360 170L360 206" fill="none" stroke="#172438" stroke-width="1.5"/>
+    <text x="66" y="70" fill="#526479" font-size="16" text-anchor="start">0.4999999702…</text>
+    <text x="360" y="70" fill="#172438" font-size="16" font-weight="700">Midpoint</text>
+    <text x="654" y="70" fill="#00705a" font-size="17" font-weight="700" text-anchor="end">0.5</text>
+    <path d="M66 79L66 115" fill="none" stroke="#172438" stroke-width="1.5"/>
+    <path d="M374 97L637.0 97.0" fill="none" stroke="#00705a" stroke-width="2"/>
+    <path d="M646 97L637 92.3L637 101.7Z" fill="#00705a"/>
+    <circle cx="654" cy="97" r="6" fill="#00705a"/>
+  </g>
+  <g id="midpoint-zoom">
+    <path d="M355.40625 82L355.40625 112" fill="none" stroke="#8193a8" stroke-width="1"/>
+    <path d="M355.40625 112L66 176" fill="none" stroke="#8193a8" stroke-width="1.5" stroke-dasharray="5 5"/>
+    <path d="M364.59375 82L364.59375 112" fill="none" stroke="#8193a8" stroke-width="1"/>
+    <path d="M364.59375 112L654 176" fill="none" stroke="#8193a8" stroke-width="1.5" stroke-dasharray="5 5"/>
+    <text x="360" y="153" fill="#526479" font-size="16" font-weight="700">64× zoom</text>
+    <circle cx="507.0" cy="188" r="7" fill="#095fb9"/>
+    <path d="M360 206V215H200V225" fill="none" stroke="#172438" stroke-width="1.5"/>
+    <path d="M507.0 195L507.0 225" fill="none" stroke="#095fb9" stroke-width="1.5"/>
+    <text x="200" y="247" fill="#172438" font-size="17" font-weight="700">x / 2³²  (midpoint)</text>
+    <text x="507.0" y="247" fill="#095fb9" font-size="17" font-weight="700">x / (2³² − 1)</text>
+    <text x="200" y="272" fill="#526479" font-size="17" font-family="monospace">0.499999985098…</text>
+    <text x="507.0" y="272" fill="#095fb9" font-size="17" font-family="monospace">0.499999985215…</text>
+  </g>
+  <path d="M32 295L688 295" fill="none" stroke="#d0d7de" stroke-width="1"/>
+  <path d="M360 317L360 436" fill="none" stroke="#d0d7de" stroke-width="1"/>
+  <text x="183" y="333" fill="#172438" font-size="18" font-weight="700">Integer approximation</text>
+  <text x="183" y="364" fill="#526479" font-size="18">x / 2³² &lt; 0.5</text>
+  <rect x="48" y="385" width="270" height="51" rx="7" fill="#eaf4ff"/>
+  <text x="183" y="418" fill="#095fb9" font-size="19" font-weight="700">× 2, truncate  →  0</text>
+  <text x="537" y="333" fill="#172438" font-size="18" font-weight="700">Game rounding</text>
+  <text x="537" y="364" fill="#526479" font-size="18">Rounded unit = 0.5</text>
+  <rect x="402" y="385" width="270" height="51" rx="7" fill="#e4f7ef"/>
+  <text x="537" y="418" fill="#00705a" font-size="19" font-weight="700">× 2, truncate  →  1</text>
+</svg>

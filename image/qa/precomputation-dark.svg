@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="380" viewBox="0 0 720 380" role="img" aria-labelledby="title desc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" text-anchor="middle">
+  <title id="title">What would a table of seeds contain?</title>
+  <desc id="desc">A day of 8-byte timer values takes about 362 GB. Storing seeds does not store the outcomes of every possible command sequence. The branches are illustrative.</desc>
+  <rect x="0.5" y="0.5" width="719" height="379" rx="12" fill="#0d1117" stroke="#384351"/>
+  <g id="stored-seeds">
+    <text x="32" y="37" fill="#f0f6fc" font-size="20" font-weight="700" text-anchor="start">One day of timer values</text>
+    <text x="688" y="37" fill="#a8b8cb" font-size="17" text-anchor="end">8 bytes per seed</text>
+    <rect x="36" y="59" width="24" height="31" rx="2" fill="#102b47"/>
+    <rect x="63" y="59" width="24" height="31" rx="2" fill="#102b47"/>
+    <rect x="90" y="59" width="24" height="31" rx="2" fill="#102b47"/>
+    <rect x="117" y="59" width="24" height="31" rx="2" fill="#102b47"/>
+    <rect x="144" y="59" width="24" height="31" rx="2" fill="#102b47"/>
+    <rect x="171" y="59" width="24" height="31" rx="2" fill="#102b47"/>
+    <rect x="198" y="59" width="24" height="31" rx="2" fill="#102b47"/>
+    <rect x="225" y="59" width="24" height="31" rx="2" fill="#102b47"/>
+    <rect x="252" y="59" width="24" height="31" rx="2" fill="#102b47"/>
+    <rect x="279" y="59" width="24" height="31" rx="2" fill="#102b47"/>
+    <rect x="306" y="59" width="24" height="31" rx="2" fill="#102b47"/>
+    <rect x="333" y="59" width="24" height="31" rx="2" fill="#102b47"/>
+    <rect x="360" y="59" width="24" height="31" rx="2" fill="#102b47"/>
+    <rect x="387" y="59" width="24" height="31" rx="2" fill="#102b47"/>
+    <rect x="414" y="59" width="24" height="31" rx="2" fill="#102b47"/>
+    <rect x="441" y="59" width="24" height="31" rx="2" fill="#102b47"/>
+    <rect x="468" y="59" width="24" height="31" rx="2" fill="#102b47"/>
+    <rect x="495" y="59" width="24" height="31" rx="2" fill="#102b47"/>
+    <rect x="522" y="59" width="24" height="31" rx="2" fill="#102b47"/>
+    <rect x="549" y="59" width="24" height="31" rx="2" fill="#102b47"/>
+    <rect x="576" y="59" width="24" height="31" rx="2" fill="#102b47"/>
+    <rect x="603" y="59" width="24" height="31" rx="2" fill="#102b47"/>
+    <rect x="630" y="59" width="24" height="31" rx="2" fill="#102b47"/>
+    <rect x="657" y="59" width="24" height="31" rx="2" fill="#102b47"/>
+    <text x="36" y="116" fill="#a8b8cb" font-size="16" text-anchor="start">0 h</text>
+    <text x="684" y="116" fill="#a8b8cb" font-size="16" text-anchor="end">24 h</text>
+    <text x="360" y="116" fill="#79c0ff" font-size="19" font-weight="700">362 GB of seeds alone</text>
+  </g>
+  <path d="M32 143L688 143" fill="none" stroke="#384351" stroke-width="1"/>
+  <g id="possible-commands">
+    <text x="360" y="179" fill="#79c0ff" font-size="20" font-weight="700">One seed</text>
+    <circle cx="360" cy="197" r="5" fill="#79c0ff"/>
+    <path d="M360 197V212H135M360 212H585" fill="none" stroke="#8296af" stroke-width="2"/>
+    <path d="M135 212L135.0 223.0" fill="none" stroke="#8296af" stroke-width="2"/>
+    <path d="M135 232L139.7 223L130.3 223Z" fill="#8296af"/>
+    <rect x="43" y="234" width="184" height="42" rx="7" fill="#161b22" stroke="#384351" stroke-width="1"/>
+    <text x="135" y="261" fill="#f0f6fc" font-size="18" font-weight="700">Attack</text>
+    <path d="M135 277L81 314" fill="none" stroke="#8296af" stroke-width="1.5"/>
+    <circle cx="81" cy="314" r="5" fill="#0d1117" stroke="#79c0ff" stroke-width="2"/>
+    <path d="M135 277L135 314" fill="none" stroke="#8296af" stroke-width="1.5"/>
+    <circle cx="135" cy="314" r="5" fill="#0d1117" stroke="#79c0ff" stroke-width="2"/>
+    <path d="M135 277L189 314" fill="none" stroke="#8296af" stroke-width="1.5"/>
+    <circle cx="189" cy="314" r="5" fill="#0d1117" stroke="#79c0ff" stroke-width="2"/>
+    <path d="M360 212L360.0 223.0" fill="none" stroke="#8296af" stroke-width="2"/>
+    <path d="M360 232L364.7 223L355.3 223Z" fill="#8296af"/>
+    <rect x="268" y="234" width="184" height="42" rx="7" fill="#161b22" stroke="#384351" stroke-width="1"/>
+    <text x="360" y="261" fill="#f0f6fc" font-size="18" font-weight="700">Defend</text>
+    <path d="M360 277L306 314" fill="none" stroke="#8296af" stroke-width="1.5"/>
+    <circle cx="306" cy="314" r="5" fill="#0d1117" stroke="#79c0ff" stroke-width="2"/>
+    <path d="M360 277L360 314" fill="none" stroke="#8296af" stroke-width="1.5"/>
+    <circle cx="360" cy="314" r="5" fill="#0d1117" stroke="#79c0ff" stroke-width="2"/>
+    <path d="M360 277L414 314" fill="none" stroke="#8296af" stroke-width="1.5"/>
+    <circle cx="414" cy="314" r="5" fill="#0d1117" stroke="#79c0ff" stroke-width="2"/>
+    <path d="M585 212L585.0 223.0" fill="none" stroke="#8296af" stroke-width="2"/>
+    <path d="M585 232L589.7 223L580.3 223Z" fill="#8296af"/>
+    <rect x="493" y="234" width="184" height="42" rx="7" fill="#161b22" stroke="#384351" stroke-width="1"/>
+    <text x="585" y="261" fill="#f0f6fc" font-size="18" font-weight="700">Heal</text>
+    <path d="M585 277L531 314" fill="none" stroke="#8296af" stroke-width="1.5"/>
+    <circle cx="531" cy="314" r="5" fill="#0d1117" stroke="#79c0ff" stroke-width="2"/>
+    <path d="M585 277L585 314" fill="none" stroke="#8296af" stroke-width="1.5"/>
+    <circle cx="585" cy="314" r="5" fill="#0d1117" stroke="#79c0ff" stroke-width="2"/>
+    <path d="M585 277L639 314" fill="none" stroke="#8296af" stroke-width="1.5"/>
+    <circle cx="639" cy="314" r="5" fill="#0d1117" stroke="#79c0ff" stroke-width="2"/>
+    <text x="360" y="354" fill="#a8b8cb" font-size="17">Each command can change the next state and RNG position.</text>
+  </g>
+</svg>
