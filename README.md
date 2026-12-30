@@ -319,6 +319,71 @@ Not simply $|A(s)|$. The hero's damage may be the same this turn, but a single d
 
 [Wight Knight example][knight-search] · [Erugiosu equipment/action expansion](https://github.com/DaisukeDaisuke/BattleEmulator/blob/erugiosu_new_arugo/ErugiosuSearch.cpp#L330-L356) · [Ganasadai's second form](https://github.com/DaisukeDaisuke/BattleEmulator/blob/ganasadai2_new_arugo/Ganasadai2Search.cpp#L407-L429)
 
+### How does video recognition work?
+
+We have gone through three generations of video recognition:
+
+* **v1 (C# / CPU):** We used Emgu CV and brute-force image template matching on video captured via OBS. It has been completely abandoned; the source is still available [here](https://github.com/DaisukeDaisuke/dq9RTAVideoRecognitions.csharp).
+* **v2 (WebGPU):** We ported the C# template matcher to WebGPU. Moving the comparisons to the GPU was great for computation, but didn't solve the other problem: every additional boss required an enormous amount of work preparing and testing image templates. After implementing only five bosses, development stalled.
+* **v3 (OCR):** GPT-6.3-astra came up with a brilliant idea! **Instead of trying to recognize what the game is doing by matching pictures, why not simply read what the game is telling us?**
+
+And, rather amusingly, our text OCR can run at up to **12 frames per second on the CPU**, without WebGPU or a neural-network OCR model. How on earth is reading Japanese text cheaper than matching images?
+
+**We are not trying to read arbitrary Japanese text. We are reading DQIX!**
+
+The battle messages use a known 12-pixel font, appear on two lines in a predictable part of the screen, and contain a surprisingly small set of phrases.
+
+#### How do we recognize the characters?
+
+The video comes from OBS Virtual Camera. The reader extracts an 864 × 136 pixel rectangle containing the two battle message lines. In the normal recognition path it samples two grids of 217 × 13 points at approximately 3.75 capture pixels per DS pixel.
+
+The screenshot may have been slightly shifted or scaled in OBS. Instead of searching the entire image for every phrase, we use the periodic structure of the text's edges to estimate the original DS pixel grid. The code tests candidate pixel pitches by accumulating the edge strength at their corresponding spatial frequencies and uses glyph quality to resolve the remaining alignment error.
+
+The battle background also changes brightness during actions. We estimate the local background-to-foreground contrast, distinguish the glyphs from their shadows, and use different thresholds for bright and dim scenes.
+
+Now suppose a character is represented by a 12 × 12 binary mask $B$. Rather than storing and comparing all 144 individual pixels, we divide it into 2 × 2 blocks and count the foreground pixels in each block:
+
+```math
+g_{u,v}=\sum_{i=0}^{1}\sum_{j=0}^{1}B_{2u+i,2v+j},
+\qquad 0\leq u,v<6
+```
+
+We have reduced the character to just **36 numbers, each between 0 and 4**. A little compression noise that moves a stroke within a block does not even change the feature!
+
+To recognize a character, the classifier finds the nearest feature vector in the shared battle-font dictionary:
+
+```math
+d(g,r)=\sum_{k=0}^{35}|g_k-r_k|
+```
+
+The difference in total ink is a cheap lower bound on this distance, so we can eliminate many characters before comparing all 36 features. We also terminate a comparison as soon as its accumulated distance exceeds the best match.
+
+Finding individual characters is not quite enough, since the battle text contains variable spaces. The decoder uses dynamic programming to choose the combination of non-overlapping 12-pixel-wide glyphs that explains the most foreground pixels. If $n_x$ is the ink count of a candidate at column $x$, and $d_x$ its feature distance, the scoring rule for a valid glyph is
+
+```math
+F(x)=\max\left(F(x+1),\ n_x-1.5d_x+F(x+12)\right)
+```
+
+The decoder can skip an unexplained pixel region instead of forcing it to become a character. Now we are reading an entire line of text, rather than maintaining a new collection of screenshot templates for every boss.
+
+#### Why don't we just parse the OCR text and send it to the battle emulator?
+
+Because reading a single digit incorrectly would ruin the seed identification! The damage reader first finds the literal Japanese suffix `のダメージ` in the original pixel features. It then reads the preceding digits, compares the best and second-best candidates, rechecks ambiguous strokes with alternative contrast settings, and distinguishes `合計` (total) from `平均` (average). Healing amounts that appear above the hero have their own small digit reader.
+
+Both the action recognizer and the numeric tracker wait for agreement across successive video frames. At the maximum inspection rate,
+
+```math
+\Delta t=\frac{1000}{12}\simeq83.3\ \mathrm{ms}
+```
+
+so we can obtain a second reading about 83 ms later. Repeated frames and repeated messages are handled by the battle history tracker rather than counted as additional attacks.
+
+Adding another boss now mostly means describing its text phrases, the corresponding action IDs, and any special battle rules, rather than collecting a new image for every action and every variant of the message. The shared character dictionary does the recognition work. The boss name and the entrance message even let us select the appropriate emulator automatically!
+
+The recognized commands, targets and damage values are assembled into the observation history and sent straight to the BruteForcer. This is also how an observed result distinguishes the camera branches discussed in [Known Issues](#known-issues).
+
+See [vision_new.js](./public/vision_new.js) for the glyph classifier, OCR, damage recognition and boss rules, and [vision.js](./public/vision.js) for OBS input, the 12fps scheduling, history tracking and the connection to the battle emulator.
+
 ## Optimization Algorithms
 
 ### Does the search algorithm always return an optimal solution?
