@@ -1624,7 +1624,7 @@ function setActiveEmulator(index, {manual = false} = {}) {
 
     const sameBoss = state.active?.branch === branch;
     if (!sameBoss) state.searchWindow = null;
-    else if (state.searchWindow) state.searchWindow.tableSeed = null;
+    else if (state.searchWindow) state.searchWindow.table = null;
     const command = sameBoss && state.visionSearch?.command;
     state.active = emulator;
     state.searchAllVariants = allVariants;
@@ -1845,10 +1845,12 @@ window.requestVisionSearch = (command, target) => {
     else ui.runButton.click();
 };
 
-function visionSearchComplete(branch, output) {
-    // Gernick also prints tables while waiting for another branch observation.
-    if (branch === "gerunikku1_new_arugo") return /^SEARCH_STATUS complete$/m.test(output);
-    return /^turn\b[^\n]*\baAct\b/m.test(output);
+function displayedTable(branch, seed, output) {
+    const hasRows = /^turn\b[^\n]*\baAct\b/m.test(output);
+    if (branch !== "gerunikku1_new_arugo") return hasRows ? {seed, complete: true} : null;
+    // Gernick can show a common move and branches even without any future rows.
+    const complete = /^SEARCH_STATUS complete$/m.test(output);
+    return complete || hasRows || /^T\d+ 共通手:/m.test(output) ? {seed, complete} : null;
 }
 
 async function runSearch({rawInput = ui.actionInput.value, seedOnly = false, manual = false} = {}) {
@@ -1897,7 +1899,7 @@ async function runSearch({rawInput = ui.actionInput.value, seedOnly = false, man
     const fallback = ui.phaseFallback.checked;
     // Manual and OCR actions share one window for the same boss and capture.
     if (state.searchWindow?.timeUnits !== preciseTimeUnits) {
-        state.searchWindow = {timeUnits: preciseTimeUnits, tableSeed: null};
+        state.searchWindow = {timeUnits: preciseTimeUnits, table: null};
     }
     const searchWindow = state.searchWindow;
     if (searchWindow.range !== searchRangeSeconds) {
@@ -1914,8 +1916,8 @@ async function runSearch({rawInput = ui.actionInput.value, seedOnly = false, man
 
     const branch = state.active.branch;
     // Keep the current tactics visible during both manual and OCR rechecks.
-    const tableSeed = searchWindow.tableSeed;
-    if (!tableSeed) clearOutputs();
+    const {table} = searchWindow;
+    if (!table) clearOutputs();
     state.searchController = new AbortController();
     const {signal} = state.searchController;
     ui.runButton.disabled = true;
@@ -1998,9 +2000,9 @@ async function runSearch({rawInput = ui.actionInput.value, seedOnly = false, man
         }
         if (signal.aborted || (battle && battle !== state.visionSearch)) return;
         const {totalFound, foundSeed, foundIndex, bestSpeed} = scan;
-        if (totalFound > 1 && tableSeed) {
+        if (totalFound > 1 && table) {
             // Shortening the input can make a previously unique seed ambiguous.
-            searchWindow.tableSeed = null;
+            searchWindow.table = null;
             clearOutputs();
         }
         ui.seedElapsed.textContent = `${Math.max(1, Math.round(performance.now() - scanStart))} ms`;
@@ -2017,8 +2019,9 @@ async function runSearch({rawInput = ui.actionInput.value, seedOnly = false, man
         const matchType = advanced ? "advanced"
             : !phase ? "full" : referenceSeed === null ? "fixed" : "relative";
         setSeedState(phase ? `memoMatch_${matchType}` : "found", totalFound);
-        const sameTable = tableSeed === foundSeed;
-        if (!manual && battle && sameTable) return;
+        const sameTable = table?.seed === foundSeed;
+        const sameCompleteTable = sameTable && table.complete;
+        if (!manual && battle && sameCompleteTable) return;
         const seed = BigInt(foundSeed);
         state.phaseBase = {seed, timeUnits: preciseTimeUnits, referenceSeed};
         rememberAutoTimerSeed(timerSample, seed);
@@ -2026,16 +2029,16 @@ async function runSearch({rawInput = ui.actionInput.value, seedOnly = false, man
             appendLog(`foundTurn=${foundTurn} inputTurns=${inputTurns}`);
         }
         const waitingForAction = scan.matches.length > 0 && scan.matches.every(m => m.foundTurn > m.inputTurns);
-        // On Space, generate tactics only for a new, unique advanced estimate.
-        seedOnly = waitingForAction || (seedOnly && (!advanced || sameTable));
+        // A partial table stays visible but still needs the next observation.
+        seedOnly = waitingForAction || (seedOnly && (!advanced || sameCompleteTable));
         if (seedOnly && !sameTable) {
             // Never label an old table with a newly identified seed.
-            searchWindow.tableSeed = null;
+            searchWindow.table = null;
             ui.dumpOutput.value = waitingForAction
                 ? (state.lang === "ja" ? "味方の行動確定待ち" : "Waiting for the hero's action") : "";
         }
         // Keep the seed label paired with the displayed table until its replacement is ready.
-        const replacingTable = Boolean(tableSeed) && !seedOnly;
+        const replacingTable = Boolean(table) && !seedOnly;
         if (!replacingTable) setSeedValues(foundSeed, parsed, preciseTimeUnits);
         appendLog(`${phase ? "estimated" : "found"} seed ${foundSeed}, phase ${Number(seedPhase32(seed)) / 32}`);
         // Persist before requesting tactics: that worker can fail or be interrupted.
@@ -2080,8 +2083,7 @@ async function runSearch({rawInput = ui.actionInput.value, seedOnly = false, man
         if (!searchResult.output?.trim()) throw new Error(searchResult.message || "empty tactics result");
         if (replacingTable) setSeedValues(foundSeed, parsed, preciseTimeUnits);
         ui.dumpOutput.value = searchResult.output;
-        // A result without a complete table can still need more observations.
-        searchWindow.tableSeed = visionSearchComplete(branch, searchResult.output) ? foundSeed : null;
+        searchWindow.table = displayedTable(branch, foundSeed, searchResult.output);
 
         const turns = BigInt(searchResult.turns);
         const elapsedMs = BigInt(searchResult.elapsedMs || 1);
