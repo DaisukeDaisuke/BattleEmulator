@@ -4,7 +4,7 @@
 
 ## デモを実行する
 
-1. [対応戦闘一覧](./README.md#supported-battles) の「入力済みデモ」を開く
+1. [対応戦闘一覧](./README.md#supported-battles) の「Example」列から入力済みデモを開く
 2. 「全範囲」の例では「位相絞り込み」をOFFにする
 3. 「検索開始」を押してシードと出力を確認する
 

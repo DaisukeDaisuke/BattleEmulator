@@ -30,6 +30,8 @@ Run the battle emulator on your CPU in your browser!
 
 **[Open Battle Emulator](https://daisukedaisuke.github.io/BattleEmulator/)** · [Usage guide (Japanese)](./GUIDE.md)
 
+### Supported Battles
+
 | Boss | Example |
 |---|---|
 | Wight Knight (なぞの黒騎士) | [Lv8][knight] |
@@ -515,7 +517,9 @@ Even at ten million simulated transitions per second (an extremely good search i
 
 And in 1.5 seconds we can execute only 15 million transitions. Equipment changes multiply the choices further, and there are battles with more than 15 turns. We need something a little cleverer than a faster CPU!
 
-What exactly do we minimize? **`BattleResult.position`**, the number of recorded action events, not the number of RNG calls or the number of turns. If both the hero and a two-action enemy normally act, defeating the enemy with the hero's first action on the last of $d$ turns costs only
+Most of our tactical searchers minimize `BattleResult.position`, the number of recorded action events. The exact optimization objective depends on the battle.
+
+If both the hero and a two-action enemy normally act, defeating the enemy with the hero's first action on the last of $d$ turns costs only
 
 ```math
 3(d-1)+1
@@ -756,7 +760,7 @@ The most useful bug report is not simply that the prediction was wrong. It is **
 
 Please include the battle and configuration, the observed input, the predicted output, and the actual result. A shared Seed Memo URL helps reproduce the search conditions.
 
-Report issues [here](https://github.com/DaisukeDaisuke/BattleEmulator/issues). Each [battle branch](#quick-start) contains its own C++ implementation.
+Report issues [here](https://github.com/DaisukeDaisuke/BattleEmulator/issues). Each [battle branch](#supported-battles) contains its own C++ implementation.
 
 ### Help wanted
 
