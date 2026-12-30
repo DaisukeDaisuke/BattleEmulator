@@ -44,7 +44,7 @@ const MULTI_VARIANT_BRANCHES = new Set([
     "burudoga_v9_new_arugo", "zilyadama_new_arugo", "nusisama1_v2_new_arugo", "gilyumei2_new_arugo"
 ]);
 const DEFAULT_OFFSET_SECONDS = 0;
-const DEFAULT_SEARCH_RANGE_SECONDS = 0.9;
+const DEFAULT_SEARCH_RANGE_SECONDS = 1.5;
 const PHASE_MODE_STORAGE_KEY = "dq9BilyoumaPhaseMode";
 const PHASE_FALLBACK_STORAGE_KEY = "dq9BilyoumaPhaseFallback";
 const ADVANCED_PHASE_STORAGE_KEY = "dq9BilyoumaAdvancedPhase";
