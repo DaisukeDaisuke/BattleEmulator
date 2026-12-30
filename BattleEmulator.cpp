@@ -1815,25 +1815,9 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
             }
             resetCombo(NowState);
             break;
+        // 眠り・起床も防御と同じく、自己対象の仮ダメージが0なら0/1を再抽選する。
         case BattleEmulator::SLEEPING:
         case BattleEmulator::CURE_SLEEPING:
-            (*position) += 2;
-            (*position)++; //関係ない
-            (*position)++; //会心
-            (*position)++; //回避
-            FUN_0207564c(position, players[attacker].defaultATK, players[attacker].def);
-            (*position)++; //不明
-            if (!players[attacker].specialCharge && !players[attacker].sleeping && !players[attacker].paralysis) {
-                (*position)++; //必殺チャージ(敵)
-                if (lcg::getPercent<100>(position) < 1) {
-                    //0x021ed7a8
-                    players[attacker].specialCharge = true;
-                    players[attacker].specialChargeTurn = 8;
-                }
-            }
-            baseDamage = 0;
-            resetCombo(NowState);
-            break;
         case BattleEmulator::DEFENCE:
             (*position) += 2;
             (*position)++; //関係ない
@@ -2052,7 +2036,7 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                 kaisinn = true;
             }
             (*position)++; //回避
-            baseDamage = FUN_021e8458_typeD<5>(position, 35);
+            baseDamage = FUN_021e8458_typeD<5>(position, CalculateHealBase(players));
             if (kaisinn) {
                 tmp1 = baseDamage * lcg::floatRand<15, 20, 10>(position); //TODO
             } else {
@@ -2296,6 +2280,10 @@ int BattleEmulator::CalculateMoreHealBase(const Player *players) {
     double tmp1 = (players[0].HealPower - 200) * 0.5194;
     auto tmp2 = static_cast<int>(floor(tmp1));
     return 185 + tmp2;
+}
+
+int BattleEmulator::CalculateHealBase(const Player *players) {
+    return 35 + static_cast<int>(std::max(0, players[0].HealPower - 50) * 0.1317);
 }
 
 int BattleEmulator::CalculateMidHealBase(const Player *players) {
