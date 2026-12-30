@@ -19,6 +19,10 @@
 #include "Equipment.h"
 #include "InputBuilder.h"
 
+static constexpr int CalculateHealBase(int healPower) {
+    return 35 + static_cast<int>(std::max(0, healPower - 50) * 0.1317);
+}
+
 #define TRACE_BOUNDARY(label) TRACE(std::cout << "TRACE boundary " << label << " position=" << *position << '\n')
 #define TRACE_ACTION_BOUNDARY(label, actionId) TRACE(std::cout << "TRACE boundary " << label << " action=" << (actionId) << " position=" << *position << '\n')
 
@@ -1627,7 +1631,7 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                 kaisinn = true;
             }
             (*position)++; //回避
-            baseDamage = FUN_021e8458_typeD<5>(position, 35);
+            baseDamage = FUN_021e8458_typeD<5>(position, CalculateHealBase(players[attacker].HealPower));
             if (kaisinn) {
                 tmp = baseDamage * lcg::floatRand<15, 20, 10>(position);
                 baseDamage = static_cast<int>(floor(tmp));
