@@ -154,13 +154,13 @@ But the fun starts with the **second battle**. We now have the exact reference s
 Can we eliminate the unknown integer $k$ as well? **Yes!** We use an external timer (the browser's monotonic clock, with battle-BGM detection or manual timing) to measure the elapsed time between encounters. Let $\Delta t$ be the timer difference in microseconds.
 
 ```math
-\hat{k}=\operatorname{round}\left(\frac{\Delta t\cdot33,513,982}{10^6\cdot560190}\right)
+\hat{k}=\mathrm{round}\left(\frac{\Delta t\cdot33,513,982}{10^6\cdot560190}\right)
 ```
 
 Instead of testing every frame, predict the three centers corresponding to $\hat{k}-1,\hat{k},\hat{k}+1$:
 
 ```math
-C_j=S_0+\operatorname{round}\left(\frac{(\hat{k}+j)\cdot280095}{32}\right),
+C_j=S_0+\mathrm{round}\left(\frac{(\hat{k}+j)\cdot280095}{32}\right),
 \qquad j\in\{-1,0,1\}
 ```
 
