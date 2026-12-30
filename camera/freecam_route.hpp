@@ -1,8 +1,10 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 
 namespace dq9::freecam::detail {
@@ -165,6 +167,7 @@ struct PresentationActorInput {
     std::uint16_t actorId{kInvalidPresentationActor};
     std::uint8_t startNode{kInvalidPresentationNode};
     std::uint8_t goalNode{kInvalidPresentationNode};
+    bool operator==(const PresentationActorInput&) const = default;
 };
 
 struct PresentationActorRoute {
@@ -323,6 +326,41 @@ struct PresentationTurnRoutes {
     }
     result.valid = true;
     return result;
+}
+
+// Different row+4 and combat histories frequently request the same routes.
+// Cache only the pure planner, never decisions, selector draws or state updates.
+[[nodiscard]] inline PresentationTurnRoutes CachedPresentationRoutes(
+    const std::span<const PresentationActorInput> actors,
+    const std::span<const std::uint16_t> order,
+    const std::size_t actionIndex
+) noexcept {
+    if (actors.size() > kMaxPresentationActors || order.size() > kMaxPresentationActions)
+        return PlanPresentationRoutes(actors, order, actionIndex);
+    struct Entry {
+        std::array<PresentationActorInput, kMaxPresentationActors> actors;
+        std::array<std::uint16_t, kMaxPresentationActions> order;
+        std::size_t count, actions, index;
+        PresentationTurnRoutes routes;
+    };
+    // Lazy initialization also keeps the invalid-node sentinels out of the
+    // binary's initialized data segment.
+    static thread_local std::array<std::optional<Entry>, 256> cache{};
+    std::uint32_t hash = static_cast<std::uint32_t>(actionIndex);
+    for (auto a : actors) hash = hash * 16777619u ^ (a.startNode * 83u + a.goalNode);
+    for (auto id : order) hash = hash * 16777619u ^ id;
+    auto& entry = cache[(hash ^ (hash >> 16)) % cache.size()];
+    auto& slot = entry ? *entry : entry.emplace();
+    if (slot.routes.valid && slot.index == actionIndex && slot.count == actors.size()
+        && slot.actions == order.size() && std::equal(order.begin(), order.end(), slot.order.begin())
+        && std::equal(actors.begin(), actors.end(), slot.actors.begin())) return slot.routes;
+    slot.index = actionIndex;
+    slot.count = actors.size();
+    slot.actions = order.size();
+    std::copy(actors.begin(), actors.end(), slot.actors.begin());
+    std::copy(order.begin(), order.end(), slot.order.begin());
+    slot.routes = PlanPresentationRoutes(actors, order, actionIndex);
+    return slot.routes;
 }
 
 static_assert(PresentationNeighbors(0)[1] == 9);

@@ -28,8 +28,8 @@ uint64_t lcg::lcg_advance(uint64_t seed, uint64_t delta) {
 }
 
 void lcg::GenerateifNeed(int need) {
-    assert(now_seed != 0);
-    assert(need != 0);
+    // Zero is a valid initial seed (the increment is nonzero).
+    assert(need > 0 && need < ARRAY_SIZE);
 
     // init_mode=false ではキャッシュ運用自体をしない
     if (!init_mode) {

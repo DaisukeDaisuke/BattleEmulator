@@ -69,14 +69,14 @@ void prepare(const char* text){
     if(!tags.bind(damages.data(),int(damages.size())))throw std::invalid_argument("expected one source per damage");
     if(commands.empty()||(enemy.empty()&&damages.empty()))throw std::invalid_argument("expected commands and observations");
 }
-struct Branch {
+struct Cursor { size_t cmd=0,e=0,d=0; };
+struct Branch : Cursor {
     State state;
     lcg::RuntimeState rng;
-    size_t cmd=0,e=0,d=0;
 };
-bool observations(Branch& b,const BattleResult& log){
-    for(size_t i=0;i<log.records.size();++i){
-        const auto& r=log.records[i];
+bool observations(Cursor& b,const B::CameraContinuation& cam){
+    for(int i=0;i<cam.records;++i){
+        const auto& r=cam.events[i];
         bool foe=r.actor!=0;
         if(foe&&b.e<enemy.size()&&enemy[b.e++]!=r.action)return false;
         switch(r.action){case 1:case 25:case 34:case 44:case 45:case 69:case 70:case 198:break;default:continue;}
@@ -89,17 +89,18 @@ bool observations(Branch& b,const BattleResult& log){
                 int total=0,recipients=0;
                 std::array<bool,B::ACTOR_COUNT> struck{};
                 for(;;){
-                    const auto& hit=log.records[i];
+                    const auto& hit=cam.events[i];
+                    const auto target=cam.hitTargets[i];
                     total+=hit.damage;
-                    if(hit.damage&&!struck[hit.target]){struck[hit.target]=true;++recipients;}
-                    if(i+1==log.records.size()||log.records[i+1].action!=B::MULTITHRUST)break;
+                    if(hit.damage&&!struck[target]){struck[target]=true;++recipients;}
+                    if(i+1==cam.records||cam.events[i+1].action!=B::MULTITHRUST)break;
                     ++i;
                 }
                 if((source==1035)!=(recipients>1)||total/std::max(1,recipients)!=(v&65535))return false;
                 continue;
             }
             if(source==1070){
-                if(r.action!=B::VITAL_POINT_THRUST||!r.instantDeath||(v&65535)!=0)return false;
+                if(r.action!=B::VITAL_POINT_THRUST||!cam.instantDeath||(v&65535)!=0)return false;
                 continue;
             }
             if(!damage_source::matches(v,r.damage,r.action,foe)&&!(foe&&r.actor>1&&(v>>16)==999+r.actor&&(v&65535)==r.damage))return false;
@@ -123,10 +124,15 @@ void expand(const Branch& b,const B::CameraContinuation& cam,Cmd c,std::vector<B
         }
         out.push_back(child);return true;
     };
-    if(complete(c.cameraActor,c.cameraParam5)||c.cameraActor>=0||!camera::BranchPending())return;
-    // Only speculative search uses Gerunikku's equivalent-read mask. Seed
-    // matching and fresh replay enumerate all choices independently.
+    // In speculative search the first hypothesis can double as the probe:
+    // if it wasn't read, all choices are identical. Keep the separate unknown
+    // probe and exhaustive enumeration for seed matching and fresh replay.
     uint32_t covered=0;
+    if(probe&&c.cameraActor<0){
+        bool ok=complete(0,false);
+        if(!camera::UsedBranchChoice())return;
+        covered=ok?camera::EquivalentBranchChoices():1u;
+    }else if(complete(c.cameraActor,c.cameraParam5)||c.cameraActor>=0||!camera::BranchPending())return;
     for(int k=0;k<b.state.cameraRuntime.presentationActorCount;k++)for(bool param:{false,true}){
         if(covered&(1u<<(2*k+param)))continue;
         if(complete(k,param)&&probe)covered|=camera::EquivalentBranchChoices();
@@ -135,19 +141,30 @@ void expand(const Branch& b,const B::CameraContinuation& cam,Cmd c,std::vector<B
 // Each seed is counted once even when multiple camera hypotheses fit.
 struct Matcher {
     State initial;
-    BattleResult log;
     std::vector<Branch> stack;
     Matcher(){if(!B::InitializeBattle(initial))throw std::runtime_error("camera initialization failed");stack.reserve(16);}
     bool match(uint64_t seed,std::vector<Branch>* final=nullptr){
-        camera::ScopedRow4Search search;lcg::init(seed);stack.clear();stack.push_back({initial,lcg::CaptureRuntimeState()});
+        camera::ScopedRow4Search search;lcg::init(seed);stack.clear();
+        // The initial hero is awake. Materialize the camera checkpoint only
+        // for seeds that need another turn or an exact final history.
+        B::CombatState combat=initial;
+        B::CameraContinuation first;
+        Cursor cursor{1};
+        if(!B::PrepareCombat(combat,commands.front(),first)||!observations(cursor,first))return false;
+        if(!final&&cursor.e==enemy.size()&&cursor.d==damages.size()){foundTurn=1;return true;}
+        if(!final&&commands.size()==1&&!combat.sleep)return false;
+        Branch root{cursor,initial,lcg::CaptureRuntimeState()};
+        static_cast<B::CombatState&>(root.state)=combat;
+        if(combat.bareHands!=initial.bareHands)B::SyncEquipment(root.state);
+        expand(root,first,commands.front(),stack);
         while(!stack.empty()){
             Branch b=stack.back();stack.pop_back();
             if(final&&b.cmd==commands.size()&&b.e==enemy.size()&&b.d==damages.size()){final->push_back(b);continue;}
             if(b.state.finished||(b.cmd==commands.size()&&!b.state.sleep))continue;
             Cmd c{46};
             if(b.cmd<commands.size()&&!automatic(b.state,commands[b.cmd]))c=commands[b.cmd++];
-            B::CameraContinuation cam;log.clear();lcg::RestoreRuntimeState(b.rng);
-            if(!B::PrepareTurn(b.state,c,cam,&log)||!observations(b,log))continue;
+            B::CameraContinuation cam;lcg::RestoreRuntimeState(b.rng);
+            if(!B::PrepareTurn(b.state,c,cam,nullptr)||!observations(b,cam))continue;
             if(!final&&b.e==enemy.size()&&b.d==damages.size()){foundTurn=int(b.cmd);return true;}
             if(!final&&b.cmd==commands.size()&&!b.state.sleep)continue;
             b.rng=lcg::CaptureRuntimeState();expand(b,cam,c,stack);

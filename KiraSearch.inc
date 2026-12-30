@@ -6,7 +6,7 @@ struct Row {
     std::string equip,hero,target,allies,visible;
     std::vector<std::string> acts;
     std::vector<int> amounts;
-    Row(const State& s,const BattleResult& result,bool changed):turn(s.turn+1),hp(s.players[0].hp),mp(s.players[0].mp),ehp(s.players[1].hp),timer(s.attackTimer),charge(s.charge){
+    Row(const B::CombatState& s,const BattleResult& result,bool changed):turn(s.turn+1),hp(s.players[0].hp),mp(s.players[0].mp),ehp(s.players[1].hp),timer(s.attackTimer),charge(s.charge){
         if(changed)equip=s.bareHands?"sude":"on";
         initiative=!result.records.empty()&&result.records.front().actor==0;
         for(int j=2;j<s.count;j++)if(s.players[j].alive())allies+=char('A'+j-2);
@@ -50,6 +50,22 @@ std::string dumpTable(const std::vector<Row>& rows){
 using Cost=std::pair<int,int>;
 constexpr Cost infinity{1000000,1000000};
 using Clock=std::chrono::steady_clock;
+// A surviving foe must still act this turn even if every other foe
+// dies. With both groups alive only Multithrust could clear both at once.
+Cost lowerBound(const B::CombatState& s,Cost cost){
+    int live=0;
+    for(int i=1;i<s.count;i++)live+=s.players[i].alive();
+    cost.first+=live;
+    if(s.sleep)cost.first+=live;
+    else if(live>1&&s.players[1].alive()){
+        // Best spear, no debuff, maximum spread and a critical. Each slime
+        // needs at least one of the four hits in addition to those on Kira.
+        const int maxBase=((B::SPEAR_ATTACK*2-s.players[1].def)*17/64+1)/2;
+        const int hit=std::max(2*maxBase,int((maxBase*B::TENSION_MULTIPLIER[s.tension]+5*s.tension)*1.2f));
+        if(live>4||s.players[0].mp<B::MpCost(B::MULTITHRUST)||s.players[1].hp>(5-live)*hit)++cost.first;
+    }
+    return cost;
+}
 struct World {
     Branch b;
     Cost cost{};
@@ -64,12 +80,7 @@ struct World {
         b.rng=lcg::CaptureRuntimeState();
         return true;
     }
-    Cost bound() const {
-        // Even group instant death and Multithrust record each victim.
-        int live=0;
-        for(int i=1;i<b.state.count;i++)live+=b.state.players[i].alive();
-        return {cost.first+live,cost.second};
-    }
+    Cost bound() const {return lowerBound(b.state,cost);}
     bool won() const {
         const auto& s=b.state;
         if(!s.finished||s.heroDead||!s.players[0].alive())return false;
@@ -172,7 +183,6 @@ Moves legalMoves(const State& s){
     return moves;
 }
 struct Search {
-    uint64_t seed;
     Clock::time_point deadline;
     BattleResult log;
     std::vector<Branch> children;
@@ -180,7 +190,6 @@ struct Search {
     // As in Matcher, finish the complete prefix, including forced sleep turns.
     // Keep counts per history; the seed scan itself needs neither counts nor a deadline.
     bool prefix(Worlds& roots){
-        lcg::init(seed);
         Worlds stack(1);
         if(!B::InitializeBattle(stack.front().b.state))throw std::runtime_error("camera initialization failed");
         stack.front().b.rng=lcg::CaptureRuntimeState();
@@ -194,7 +203,7 @@ struct Search {
             Cmd c{B::TURN_SKIPPED};
             if(b.cmd<commands.size()&&!automatic(b.state,commands[b.cmd]))c=commands[b.cmd++];
             B::CameraContinuation cam;
-            if(!w.prepare(c,cam,&log)||!observations(b,log))continue;
+            if(!w.prepare(c,cam)||!observations(b,cam))continue;
             children.clear();expand(b,cam,c,children);
             for(auto& child:children)nextIndex.retain(layer,{child,w.cost});
         }
@@ -203,7 +212,6 @@ struct Search {
     struct Outcome {
         int hp;
         decltype(B::CameraContinuation::events) events;
-        std::optional<Row> row;
         Worlds worlds;
         HistoryIndex index;
         int firstEdge=-1;
@@ -214,30 +222,88 @@ struct Search {
     static constexpr int cacheLimit=4096,maxDepth=48;
     int cachedWorlds=0,rootEdge=-1;
     std::vector<Edge> edges;
-    // A command is an OR choice, but every indistinguishable camera history
-    // must accept it. Only observable differences allow separate continuations.
-    bool advance(const Worlds& parents,Cmd c,Cost limit,std::vector<Outcome>& groups,bool replay=false){
-        size_t count=0;
-        for(auto& parent:parents){
+    // One fixed seed: equal combat inputs at the same draw index share a
+    // preparation, not a renderer. Keep the original order for each preview.
+    struct Batch {
+        struct Prepared {
+            size_t parent, group;
+            B::CombatState after;
+            B::CameraContinuation cam;
+        };
+        std::vector<Prepared> moves;
+        std::vector<size_t> moveAt;
+        size_t retained=0;
+    } batches[maxDepth+1]; // reusable scratch; slot zero is for previews/replay
+    static Cost afterCost(const World& parent,const Batch::Prepared& p){
+        return {parent.cost.first+p.cam.records,parent.cost.second+(p.after.bareHands!=parent.b.state.bareHands)};
+    }
+    bool appendHistory(const World& parent,const Batch::Prepared& p,Cmd c,Batch& batch,Outcome& g,bool replay){
+        Branch b=parent.b;
+        static_cast<B::CombatState&>(b.state)=p.after;
+        if(b.state.bareHands!=parent.b.state.bareHands)B::SyncEquipment(b.state);
+        children.clear();expand(b,p.cam,c,children,!replay);
+        if(children.empty())return false;
+        auto before=g.worlds.size();
+        const auto cost=afterCost(parent,p);
+        for(auto& child:children)g.index.retain(g.worlds,{child,cost});
+        batch.retained+=g.worlds.size()-before;
+        return batch.retained<=16384;
+    }
+    bool prepareGroups(const Worlds& parents,Cmd c,Cost limit,std::vector<Outcome>& groups,
+                       Batch& batch,std::vector<Row>* replay=nullptr){
+        batch.moves.clear();batch.moveAt.resize(parents.size());batch.retained=0;
+        size_t slots[32]{};
+        for(size_t i=0;i<parents.size();++i){
             if(expired())return false;
-            World w=parent;B::CameraContinuation cam;
-            if(!w.prepare(c,cam,replay?&log:nullptr)||w.b.state.heroDead||w.bound()>=limit)return false;
-            // Row::visible consists of ordered actor/action/damage events and HP.
-            // Format it only once per visible group, during exact replay.
-            int hp=w.b.state.players[0].hp;
-            auto g=std::find_if(groups.begin(),groups.end(),[&](auto& x){return x.hp==hp&&x.events==cam.events;});
-            if(g==groups.end()){
-                // The existing split preview can only express default targeting.
-                if(!groups.empty()&&c.target>=0)return false;
-                groups.push_back({hp,cam.events,{},{},{}});g=groups.end()-1;
-                if(replay)g->row.emplace(w.b.state,log,w.b.state.bareHands!=parent.b.state.bareHands);
+            const auto& parent=parents[i];
+            const B::CombatState& s=parent.b.state;
+            bool firstInGroup=false;
+            auto& slot=slots[unsigned(s.position)%std::size(slots)];
+            if(replay||!slot||!(s==parents[batch.moves[slot-1].parent].b.state)){
+                auto& p=batch.moves.emplace_back();slot=batch.moves.size();
+                p.parent=i;p.after=s;
+                if(replay)log.clear();
+                if(!B::PrepareCombat(p.after,c,p.cam,replay?&log:nullptr)||p.after.heroDead)return false;
+                if(replay&&int(log.records.size())!=p.cam.records)return false;
+                int hp=p.after.players[0].hp;
+                auto g=std::find_if(groups.begin(),groups.end(),[&](auto& x){return x.hp==hp&&x.events==p.cam.events;});
+                p.group=size_t(g-groups.begin());
+                if(g==groups.end()){
+                    if(!groups.empty()&&c.target>=0)return false;
+                    firstInGroup=true;
+                    groups.push_back({hp,p.cam.events,{},{}});
+                    if(replay)replay->emplace_back(p.after,log,p.after.bareHands!=s.bareHands);
+                }
             }
-            children.clear();expand(w.b,cam,c,children,!replay);
-            if(children.empty())return false;
-            auto before=g->worlds.size();
-            for(auto& child:children)g->index.retain(g->worlds,{child,w.cost});
-            if((count+=g->worlds.size()-before)>16384)return false;
+            batch.moveAt[i]=slot-1;
+            const auto& p=batch.moves[slot-1];
+            if(lowerBound(p.after,afterCost(parent,p))>=limit)return false;
+            // Check one witness per group before expanding its siblings. No
+            // common reply on a subset implies none on the full group.
+            auto& g=groups[p.group];
+            if(firstInGroup&&parents.size()>=4&&limit!=infinity&&!p.after.finished){
+                if(!appendHistory(parent,p,c,batch,g,false)||!order(g.worlds,limit).count)return false;
+            }
         }
+        return true;
+    }
+    // Defer the remaining siblings of [2+] until [1] has a continuation.
+    // Winning policies still require every group and a fresh exhaustive replay.
+    bool materialize(const Worlds& parents,Cmd c,Batch& batch,size_t group,Outcome& g,bool replay=false){
+        bool haveWitness=!g.worlds.empty();
+        for(size_t i=0;i<parents.size();++i){
+            const auto& p=batch.moves[batch.moveAt[i]];
+            if(p.group!=group)continue;
+            if(haveWitness){haveWitness=false;continue;}
+            if(expired()||!appendHistory(parents[i],p,c,batch,g,replay))return false;
+        }
+        return true;
+    }
+    bool advance(const Worlds& parents,Cmd c,std::vector<Outcome>& groups,std::vector<Row>* replay=nullptr){
+        auto& batch=batches[0];
+        if(!prepareGroups(parents,c,infinity,groups,batch,replay))return false;
+        for(size_t i=0;i<groups.size();++i)
+            if(!materialize(parents,c,batch,i,groups[i],replay!=nullptr))return false;
         return true;
     }
     Moves order(const Worlds& parents,Cost limit){
@@ -253,10 +319,22 @@ struct Search {
         for(auto choice:choices){
             Cmd c=choice.move;
             int worst=0,sum=0;bool ok=true;
+            decltype(B::CameraContinuation::events) firstEvents;
+            int firstHp=0;
             for(int i=0;i<count;i++){
-                World w=*samples[i];B::CameraContinuation cam;
-                if(!w.prepare(c,cam)||w.b.state.heroDead||w.bound()>=limit){ok=false;break;}
-                auto& s=w.b.state;
+                const World& parent=*samples[i];
+                B::CombatState s=parent.b.state;
+                B::CameraContinuation cam;
+                lcg::RestoreRuntimeState(parent.b.rng);
+                if(!B::PrepareCombat(s,c,cam)||s.heroDead){ok=false;break;}
+                Cost cost{parent.cost.first+cam.records,parent.cost.second+(s.bareHands!=parent.b.state.bareHands)};
+                if(lowerBound(s,cost)>=limit){ok=false;break;}
+                // advance cannot publish an explicit-target split. Detect
+                // such a split before expanding any camera hypotheses.
+                if(c.target>=0&&limit!=infinity){
+                    if(!i){firstEvents=cam.events;firstHp=s.players[0].hp;}
+                    else if(firstHp!=s.players[0].hp||firstEvents!=cam.events){ok=false;break;}
+                }
                 // Removing the summoner prevents both roster growth and new
                 // camera ambiguities. Reward kills even when healing resets HP.
                 int pressure=0;
@@ -279,7 +357,7 @@ struct Search {
         }
         for(auto& choice:choices){
             std::vector<Outcome> groups;
-            if(!advance(sample,choice.move,infinity,groups)){choice.priority+=100000;continue;}
+            if(!advance(sample,choice.move,groups)){choice.priority+=100000;continue;}
             int worst=0,sum=0;
             for(auto& g:groups){
                 if(g.worlds.front().won())continue;
@@ -315,9 +393,10 @@ struct Search {
             }
             std::vector<Outcome> scratch;
             if(edge<0){
-                if(!advance(states,c,limit,scratch))continue;
-                if(firstEdge&&cachedWorlds<cacheLimit){
-                    int n=0;for(auto& g:scratch)n+=int(g.worlds.size());
+                auto& batch=batches[depth];
+                if(!prepareGroups(states,c,limit,scratch,batch)||!materialize(states,c,batch,0,scratch[0]))continue;
+                if(firstEdge&&scratch.size()==1&&cachedWorlds<cacheLimit){
+                    int n=int(scratch[0].worlds.size());
                     if(cachedWorlds+n<=cacheLimit){
                         if(edges.empty())edges.reserve(cacheLimit);
                         edge=int(edges.size());edges.push_back({c,*firstEdge,std::move(scratch)});
@@ -331,6 +410,7 @@ struct Search {
             size_t i=0;
             for(;i<groups.size();i++){
                 auto& g=groups[i];
+                if(i&&!materialize(states,c,batches[depth],i,g))break;
                 if(!solve(g.worlds,limit,depth-1,candidate.next[i],rollout,edge<0?nullptr:&g.firstEdge))break;
             }
             if(i==groups.size()){plan=std::move(candidate);return true;}
@@ -356,12 +436,13 @@ struct Search {
             return true;
         }
         std::vector<Outcome> groups;
-        if(!advance(states,plan.move,infinity,groups,true)||groups.size()!=plan.next.size())return false;
+        std::vector<Row> rows;
+        if(!advance(states,plan.move,groups,&rows)||groups.size()!=plan.next.size())return false;
         bool split=groups.size()>1;
-        if(publish&&!split)result.rows.push_back(*groups[0].row);
+        if(publish&&!split)result.rows.push_back(std::move(rows.front()));
         if(publish&&split){
             std::ostringstream o;o<<'T'<<states.front().b.state.turn+1<<" 共通手: "<<B::getActionName(plan.move.action)<<(plan.move.bareHands?" (sude)":" (on)")<<'\n';
-            for(size_t i=0;i<groups.size();i++)o<<(i+1==groups.size()?"└── ":"├── ")<<'['<<i+1<<"] "<<groups[i].row->visible<<'\n';
+            for(size_t i=0;i<groups.size();i++)o<<(i+1==groups.size()?"└── ":"├── ")<<'['<<i+1<<"] "<<rows[i].visible<<'\n';
             result.preview=o.str();
         }
         for(size_t i=0;i<groups.size();i++)if(!verify(groups[i].worlds,plan.next[i],result,depth+1,publish&&!split))return false;
@@ -369,7 +450,10 @@ struct Search {
     }
 };
 Answer SearchRequest(uint64_t seed){
-    Search search{seed,Clock::now()+std::chrono::milliseconds(1980)};
+    Search search{Clock::now()+std::chrono::milliseconds(1980)};
+    // All histories, probes and fresh replays use the same seed. Only the
+    // position changes; don't rebuild the sample table on every prefix.
+    lcg::init(seed,true);
     camera::ScopedRow4Search scope;
     Worlds states;bool complete=search.prefix(states);
     if(complete&&states.empty())return {"SearchRequest failed: observation mismatch\n"};
@@ -382,7 +466,9 @@ Answer SearchRequest(uint64_t seed){
     // histories require the bound on every leaf (worst lexicographic cost).
     auto attempt=[&](Cost limit,bool rollout=false){
         Policy policy;
-        if(!search.solve(states,limit,Search::maxDepth,policy,rollout,&search.rootEdge))return false;
+        // Keep the bounded transition cache for iterative refinement rather
+        // than filling it with deep, one-off rollout continuations.
+        if(!search.solve(states,limit,Search::maxDepth,policy,rollout,rollout?nullptr:&search.rootEdge))return false;
         Worlds fresh;Search::Verified result;
         if(!search.prefix(fresh)||fresh.size()!=states.size()||!search.verify(fresh,policy,result))return false;
         if(result.cost>=limit||result.cost>=best.cost)return false;
@@ -395,7 +481,11 @@ Answer SearchRequest(uint64_t seed){
         for(int n=floor.first;!search.expired()&&n<=floor.first+Search::maxDepth*16;n++){
             if(best.cost==floor||n>best.cost.first)break;
             if(n<best.cost.first&&!attempt({n+1,0}))continue;
-            while(!search.expired()&&best.cost>floor&&attempt(best.cost)){}
+            // Smaller record limits have already failed, and equipment
+            // changes cannot decrease below those in the observed prefix.
+            Cost minimum{n,states.front().cost.second};
+            for(const auto& w:states)minimum.second=std::min(minimum.second,w.cost.second);
+            while(!search.expired()&&best.cost>minimum&&attempt(best.cost)){}
             break;
         }
     }

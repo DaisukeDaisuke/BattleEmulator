@@ -194,17 +194,23 @@ public:
     using Command = SearchCommand;
     static constexpr int ACTOR_COUNT = KIRA_ACTORS;
     static constexpr int FIRST_ENEMY = 1;
+    static constexpr int SPEAR_ATTACK = 306;
+    static constexpr float TENSION_MULTIPLIER[] = {1,1.5f,2.5f,4,6};
 
-    struct State {
+    // Move ordering and rejected seeds never need a copy of the renderer.
+    struct CombatState {
         std::array<Player, ACTOR_COUNT> players{};
         int position = 1; // Next checkpoint, not the live consumed index.
         int turn = 0;
-        uint64_t nowState = 0;
         bool finished = false;
         int count = 2, sleep = 0, tension = 0, attackDown = 0, attackTimer = 0, charge = 0;
         bool heroDead = false, bareHands = false;
-        int baseAtk() const noexcept { return bareHands ? 161 : 306; }
+        int baseAtk() const noexcept { return bareHands ? 161 : SPEAR_ATTACK; }
         void recalc() noexcept { players[0].atk = baseAtk() * (4-attackDown)/4; }
+        bool operator==(const CombatState&) const = default;
+    };
+    struct State : CombatState {
+        uint64_t nowState = 0; // Free-camera selector, not a battle draw.
         camera::RuntimeSnapshot cameraRuntime{};
     };
 
@@ -217,13 +223,24 @@ public:
         int joined = -1;
         // One record per hit/recipient: at most eight foes and eight hero hits.
         int records = 0;
-        std::array<uint32_t,2*(ACTOR_COUNT-1)> events{};
+        struct Event {
+            uint16_t damage;
+            uint8_t actor, action;
+            bool operator==(const Event&) const = default;
+        };
+        std::array<Event,2*(ACTOR_COUNT-1)> events{};
+        // OCR details are not part of the visible policy split key.
+        std::array<uint8_t,2*(ACTOR_COUNT-1)> hitTargets{};
+        bool instantDeath = false;
         std::array<uint8_t, ACTOR_COUNT> childCounts{};
         std::array<uint16_t, ACTOR_COUNT> childIds{};
     };
 
     static bool InitializeBattle(State& state, int initialPosition = 1);
-    [[nodiscard]] static bool IsHeroCommandSelectable(const State& state, Command command) noexcept;
+    [[nodiscard]] static bool IsHeroCommandSelectable(const CombatState& state, Command command) noexcept;
+    static bool PrepareCombat(CombatState& state, Command command, CameraContinuation& cameraTurn,
+                              BattleResult* result = nullptr, bool traceBoundaries = false);
+    static void SyncEquipment(State& state) noexcept;
     static bool PrepareTurn(State& state, Command command, CameraContinuation& cameraTurn,
                             BattleResult* result, bool traceBoundaries = false);
     static bool CompleteCamera(State& state, const CameraContinuation& cameraTurn,

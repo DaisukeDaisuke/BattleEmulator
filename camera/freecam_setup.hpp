@@ -413,6 +413,16 @@ constexpr void PaintPresentationDistance(
 
 #include "freecam_paint_generated.hpp"
 
+// The target area is painted on an empty board, unlike the live distance
+// layers. For a depth-zero target only the six neighbors are in layer one.
+inline constexpr auto kAdjacentAreas = [] {
+    std::array<PresentationOccupancyMap, 81> areas{};
+    for (std::uint8_t pivot = 0; pivot < areas.size(); ++pivot)
+        for (auto node : PresentationNeighbors(pivot))
+            if (node != kInvalidPresentationNode) areas[pivot][node] = 1;
+    return areas;
+}();
+
 constexpr void RebuildPresentationOccupancyMap(
     const std::span<const PresentationActorState> actors,
     PresentationOccupancyMap& occupancy
@@ -769,7 +779,10 @@ constexpr void InvalidateGoalNeighborConflicts(
     PaintPresentationDistanceForExpansion<false>(levels, goalPivot, expansion);
 
     PresentationOccupancyMap targetArea{};
-    if (actorIsInAction) {
+    if (actorIsInAction && expansion == 0 && goalPivot < kAdjacentAreas.size()) {
+        // InvalidateGoalNeighborConflicts tests only maximumLayer - 1.
+        targetArea = kAdjacentAreas[goalPivot];
+    } else if (actorIsInAction) {
         PaintPresentationDistanceForExpansion<false>(targetArea, goalPivot, expansion);
         targetArea[goalPivot] = PresentationClassForActor(target.actorId);
         PaintPresentationClassForExpansion<true>(
@@ -869,7 +882,8 @@ constexpr void InvalidateGoalNeighborConflicts(
 
     if (actorIsInAction && attackFormationMode != 2) {
         PresentationOccupancyMap adjacent{};
-        PaintPresentationDistanceForExpansion<true>(adjacent, goalPivot, expansion);
+        if (expansion == 0) adjacent = targetArea;
+        else PaintPresentationDistanceForExpansion<true>(adjacent, goalPivot, expansion);
         if ((actor.startNode < adjacent.size() && adjacent[actor.startNode] == 1)
             || actor.startNode == goalPivot) {
             goal = actor.startNode;

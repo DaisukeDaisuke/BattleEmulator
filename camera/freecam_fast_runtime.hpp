@@ -1373,7 +1373,7 @@ inline constexpr std::uint32_t kBattleHudRendererProducerSp = UINT32_C(0x027e335
     for (std::size_t index = 0; index < state.presentationActorCount; ++index) {
         routeActors[index] = detail::PresentationRouteInput(state.presentationActors[index]);
     }
-    state.currentRoutes = detail::PlanPresentationRoutes(
+    state.currentRoutes = detail::CachedPresentationRoutes(
         std::span<const detail::PresentationActorInput>(routeActors.data(), state.presentationActorCount),
         std::span<const std::uint16_t>(
             state.turnActionActors.data(),

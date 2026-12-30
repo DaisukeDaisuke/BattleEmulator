@@ -59,8 +59,10 @@ private:
         const int delta = index - nowCounter;
         if (delta == 1) {
             now_seed = lcg_rand(now_seed);
-        } else if (delta > 1) {
+        } else if (delta > 16) {
             now_seed = lcg_advance(now_seed, delta);
+        } else {
+            for (int i = 0; i < delta; ++i) now_seed = lcg_rand(now_seed);
         }
         nowCounter = index;
         return static_cast<uint32_t>(now_seed >> 32);
