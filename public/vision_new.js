@@ -1282,7 +1282,7 @@ const VisionNew = (() => {
         ['スカラをとなえ',30], ['ミラーシールドを',31], ['ベホイムを',32], ['すてみのかまえ',33],
         ['ベホイミを',36], ['ホイミを',26], ['特やくそうを',50], ['ゴスペルソングを',52],
         ['こうげきにそなえ身がまえている',38], ['大ぼうぎょ',38], ['一閃づき',45], ['いっせんづき',45],
-        ['まだたちあがれない',22], ['こしをぬかしている',22], [failedFlee,53]
+        ['まだたちあがれない',22], ['こしをぬかしている',22], ['あはねむっている',35], [failedFlee,53]
     ];
     registerBoss('kira_ama_new_arugo', {
         bossName: battleThresholds.killerArmor[0], groupBattle:true,
@@ -1302,6 +1302,7 @@ const VisionNew = (() => {
             31:  {names:{ja:'ミラーシールド（あ）'}, ally:true, damage:false, historyOnly:true},
             32:  {names:{ja:'ベホイム（あ）'}, ally:true, damage:false, historyOnly:true},
             33:  {names:{ja:'すてみ（あ）'}, ally:true, damage:false, historyOnly:true},
+            35:  {names:{ja:'ねむっている（あ）', en:'Asleep'}, ally:true, damage:false},
             36:  {names:{ja:'ベホイミ（あ）'}, ally:true, damage:false, historyOnly:true},
             37:  {names:{ja:'ベホマ（あ）'}, ally:true, damage:false, historyOnly:true},
             38:  {names:{ja:'大ぼうぎょ（あ）'}, ally:true, damage:false, historyOnly:true},
@@ -1335,29 +1336,51 @@ const VisionNew = (() => {
         setup({register, submit, guard, getBattleState, finishBattle}) {
             const slots = new Map([['キラーアーマー',1]]);
             const nameOf = name => name === 'ベホマスライム' ? name+'Ａ' : name;
+            // Initiative is fixed before a summon. Results can arrive after the
+            // last action already advanced the UI to the next turn.
+            let rosterTurn = 0, participants = new Set();
             register(text => {
                 const joined = /^(ベホマスライム[Ａ-Ｚ]?)があらわれた/.exec(text);
-                if (joined && !slots.has(nameOf(joined[1]))) {
+                const kill = /^(キラーアーマー|ベホマスライム[Ａ-Ｚ]?)(をたおした|のいきのねをとめた)/.exec(text);
+                if (joined || kill) {
+                    const history = getBattleState?.().history ?? [];
+                    const last = history.at(-1);
+                    const turn = last?.turn ?? 0;
+                    if (turn !== rosterTurn) {
+                        rosterTurn = turn;
+                        participants = new Set(slots.keys());
+                    }
+                    const name = nameOf((joined || kill)[1]);
+                    if (kill) {
+                        if (kill[2] === 'のいきのねをとめた' && last?.actionId === 70 && last.damage < 0) submit(1070);
+                        // A slain enemy loses only an action it hasn't taken yet.
+                        const acted = history.some(entry => entry.turn === turn && !this.actions[entry.actionId].ally &&
+                            nameOf(/^(キラーアーマー|ベホマスライム[Ａ-Ｚ]?)/.exec(entry.detail)?.[1]) === name);
+                        if (!acted) participants.delete(name);
+                        slots.delete(name);
+                        if (!slots.size) finishBattle();
+                        return;
+                    }
+                    if (slots.has(name)) return;
                     const used = new Set(slots.values());
                     let slot = 2;
                     while (used.has(slot)) slot++;
-                    slots.set(nameOf(joined[1]),slot);
-                }
-                const kill = /^(キラーアーマー|ベホマスライム[Ａ-Ｚ]?)(をたおした|のいきのねをとめた)/.exec(text);
-                if (kill) {
-                    const last = getBattleState?.().history.at(-1);
-                    if (kill[2] === 'のいきのねをとめた' && last?.actionId === 70 && last.damage < 0) submit(1070);
-                    slots.delete(nameOf(kill[1]));
-                    if (!slots.size) finishBattle();
+                    slots.set(name,slot);
+                    return;
                 }
                 if (/ミス！.*ダメージをあたえられない/.test(text)) return guard();
                 const id = this.actionFor(text);
                 if (id != null) submit(id);
             });
-            return {targetFor(text) {
-                const result = /^(?:ミス！)?(キラーアーマー|ベホマスライム[Ａ-Ｚ]?)(?:に|のいきのね|は.*(?:ひらりと|はじきかえした))/.exec(text);
-                return result && slots.get(nameOf(result[1]));
-            }};
+            return {
+                enemyActionsForTurn(turn) {
+                    return turn === rosterTurn ? participants.size : slots.size;
+                },
+                targetFor(text) {
+                    const result = /^(?:ミス！)?(キラーアーマー|ベホマスライム[Ａ-Ｚ]?)(?:に|のいきのね|は.*(?:ひらりと|はじきかえした))/.exec(text);
+                    return result && slots.get(nameOf(result[1]));
+                }
+            };
         },
         encode(history, h='?', m='?', s='?') {
             const enemies = [], hero = [], damages = [], sources = [];
@@ -1365,6 +1388,8 @@ const VisionNew = (() => {
                 const action = this.actions[actionId];
                 if (!action || action.historyOnly || (action.targetNames && !action.targetNames[target]) ||
                     (action.damage && (!Number.isInteger(damage) || damage < 0))) break;
+                // Forced sleep consumes a history slot but the matcher inserts it automatically.
+                if (actionId === 35) continue;
                 const id = action.commandId ?? actionId;
                 if (!action.ally) enemies.push(id);
                 else hero.push(target > 1 ? `${id}:${target}` : id);
@@ -1994,6 +2019,7 @@ const VisionNew = (() => {
         }
         return {
             readFrame, readRows, reset,
+            get enemyActionsForTurn() { return battleRules?.enemyActionsForTurn; },
             get scene() { return sceneKeys.get(scene) ?? null; },
             get profile() { return profile; }
         };
@@ -2008,6 +2034,7 @@ const VisionNew = (() => {
         });
         return {
             readFrame:reader.readFrame, readRows:reader.readRows, reset:reader.reset,
+            get enemyActionsForTurn() { return reader.enemyActionsForTurn; },
             get scene() { return reader.scene; },
             get profile() { return reader.profile; },
             get emulator() { return current; }

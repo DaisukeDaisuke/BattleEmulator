@@ -404,7 +404,8 @@
     }
 
     function getTurnRows() {
-        let columnCount = Math.max(1, state.historyActionColumnCount || getTurnActionColumnCount(state.displayTurnActions));
+        // Drop unused columns on a roster reduction, but keep all recorded actions.
+        let columnCount = getTurnActionColumnCount(state.displayTurnActions);
         state.history.forEach((entry) => {
             columnCount = Math.max(columnCount, entry.displaySlot || entry.slot || 1);
         });
@@ -499,15 +500,29 @@
             state.activeTurnActions = nextLayout;
         }
         state.displayTurnActions = nextLayout;
-        state.historyActionColumnCount = Math.max(
-            state.historyActionColumnCount || 1,
-            getTurnActionColumnCount(nextLayout)
-        );
         normalizeDisplayPointer();
-        renderHistoryStructure(true);
+        // Removing an unspent action can end the turn without a new candidate.
+        // Keep the bridge and pending-damage references on the same grid as the UI.
+        state.turnIndex = state.displayTurnIndex;
+        state.actionIndex = state.displayActionIndex;
         renderHistory();
         updateTurnChip();
         return {...nextLayout};
+    }
+
+    function syncEnemyActionCount() {
+        const countFor = state.reader.enemyActionsForTurn;
+        if (!countFor) return;
+        const turn = state.turnIndex;
+        const count = countFor(turn);
+        if (count === state.displayTurnActions.enemyOdd && count === state.displayTurnActions.enemyEven) return;
+        setVisionTurnActionCounts(count, count);
+        if (turn !== state.turnIndex) {
+            // A summon or an already-acted casualty can change next turn's count again.
+            const next = countFor(state.turnIndex);
+            if (next !== count) setVisionTurnActionCounts(next, next);
+            sendHistory();
+        }
     }
 
     function getScaledFpsTarget() {
@@ -1262,6 +1277,7 @@
                     drawOverlay(message.damageReadings);
                     handlePendingDamages(message.matches, message.damageReadings, Boolean(message.candidate));
                     acceptCandidate(message.candidate);
+                    syncEnemyActionCount();
                     if (message.memoEnded) window.freezeVisionMemo?.();
                 } catch (error) {
                     console.error("vision OCR error:", error);
