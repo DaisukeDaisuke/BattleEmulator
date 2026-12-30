@@ -1278,7 +1278,11 @@ const VisionNew = (() => {
     const armorCues = [
         ['ラリホーマを',196], ['なかまをよんだ',197], ['やいばくだき',198], ['ベホマを',199],
         ['さみだれづき',34], ['しっぷうのごとく',44], ['ねらいすました突き',45], ['ちからをためた',62],
-        ['けものづき',69], ['きゅうしょづき',70], ['ザキを',71], ['ザラキを',72]
+        ['けものづき',69], ['きゅうしょづき',70], ['ザキを',71], ['ザラキを',72],
+        ['スカラをとなえ',30], ['ミラーシールドを',31], ['ベホイムを',32], ['すてみのかまえ',33],
+        ['ベホイミを',36], ['ホイミを',26], ['特やくそうを',50], ['ゴスペルソングを',52],
+        ['こうげきにそなえ身がまえている',38], ['大ぼうぎょ',38], ['一閃づき',45], ['いっせんづき',45],
+        ['まだたちあがれない',22], ['こしをぬかしている',22], [failedFlee,53]
     ];
     registerBoss('kira_ama_new_arugo', {
         bossName: battleThresholds.killerArmor[0], groupBattle:true,
@@ -1292,6 +1296,18 @@ const VisionNew = (() => {
             197: {names:{ja:'ベホマスライム呼び'}, ally:false, damage:false},
             198: {names:{ja:'やいばくだき'}, ally:false, damage:true},
             199: {names:{ja:'ベホマ'}, ally:false, damage:false},
+            22:  {names:{ja:'行動不能（あ）'}, ally:true, damage:false, historyOnly:true},
+            26:  {names:{ja:'ホイミ（あ）'}, ally:true, damage:false, historyOnly:true},
+            30:  {names:{ja:'スカラ（あ）'}, ally:true, damage:false, historyOnly:true},
+            31:  {names:{ja:'ミラーシールド（あ）'}, ally:true, damage:false, historyOnly:true},
+            32:  {names:{ja:'ベホイム（あ）'}, ally:true, damage:false, historyOnly:true},
+            33:  {names:{ja:'すてみ（あ）'}, ally:true, damage:false, historyOnly:true},
+            36:  {names:{ja:'ベホイミ（あ）'}, ally:true, damage:false, historyOnly:true},
+            37:  {names:{ja:'ベホマ（あ）'}, ally:true, damage:false, historyOnly:true},
+            38:  {names:{ja:'大ぼうぎょ（あ）'}, ally:true, damage:false, historyOnly:true},
+            50:  {names:{ja:'特やくそう（あ）'}, ally:true, damage:false, historyOnly:true},
+            52:  {names:{ja:'ゴスペルソング（あ）'}, ally:true, damage:false, historyOnly:true},
+            53:  {names:{ja:'にげる（あ）'}, ally:true, damage:false, historyOnly:true},
             25:  {names:{ja:'攻撃（あ）'}, ally:true, damage:true, targetNames:armorTargets},
             27:  defendAction,
             34:  {names:{ja:'さみだれづき（合計）'}, ally:true, damage:'total', allowSingle:true, averageId:1035},
@@ -1307,11 +1323,13 @@ const VisionNew = (() => {
         },
         actionFor(text) {
             // A hole between the two rows can be completed as a second の.
-            text = text.replace(/^[□ー―…。]+(?=あの)/, '').replace(/^あの[の□](?=こうげき)/,'あの');
+            text = text.replace(/^[□ー―…。]+(?=あ[はの])/, '').replace(/^あの[の□](?=こうげき)/,'あの');
             if (allyHit[2].test(text)) return 25;
             if (defendCue.test(text)) return 27;
             if (!text.startsWith('あ') && enemyHit[2].test(text)) return 1;
             if (/はあに[み果見□]とれている/.test(text)) return 21;
+            if (healPowerUp.test(text)) return null;
+            if (/^あ[はの]/.test(text) && text.includes('ベホマを')) return 37;
             return armorCues.find(([cue])=>text.includes(cue))?.[1] ?? null;
         },
         setup({register, submit, guard, getBattleState, finishBattle}) {
@@ -1345,7 +1363,7 @@ const VisionNew = (() => {
             const enemies = [], hero = [], damages = [], sources = [];
             for (const {actionId, damage, target} of history) {
                 const action = this.actions[actionId];
-                if (!action || (action.targetNames && !action.targetNames[target]) ||
+                if (!action || action.historyOnly || (action.targetNames && !action.targetNames[target]) ||
                     (action.damage && (!Number.isInteger(damage) || damage < 0))) break;
                 const id = action.commandId ?? actionId;
                 if (!action.ally) enemies.push(id);
