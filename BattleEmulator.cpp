@@ -18,6 +18,10 @@
 #include "Equipment.h"
 #include "InputBuilder.h"
 
+static constexpr int CalculateHealBase(int healPower) {
+    return 35 + static_cast<int>(std::max(0, healPower - 50) * 0.1317);
+}
+
 
 thread_local int preHP[3] = {0, 0, 0};
 
@@ -1690,7 +1694,7 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                 kaisinn = true;
             }
             (*position)++; //回避
-            baseDamage = FUN_021e8458_typeD<5>(position, 35);
+            baseDamage = FUN_021e8458_typeD<5>(position, CalculateHealBase(players[attacker].HealPower));
             if (kaisinn) {
                 tmp1 = baseDamage * lcg::floatRand<15, 20, 10>(position); //TODO
             } else {
