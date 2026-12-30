@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="455" viewBox="0 0 720 455" role="img" aria-labelledby="title desc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" text-anchor="middle">
+  <title id="title">Rounding the frame period accumulates an error of 32 ticks</title>
+  <desc id="desc">A DS frame takes 560,190 clock cycles. Rounding its length up by 1/32 tick each time moves the predicted boundary 32 ticks ahead after 1,024 frames.</desc>
+  <rect x="0.5" y="0.5" width="719" height="454" rx="12" fill="#0d1117" stroke="#384351"/>
+  <g id="frame-period">
+    <text x="32" y="38" fill="#f0f6fc" font-size="20" font-weight="700" text-anchor="start">One DS frame</text>
+    <text x="688" y="38" fill="#a8b8cb" font-size="17" text-anchor="end">64 clock cycles per timer tick</text>
+    <rect x="32" y="62" width="295" height="67" rx="7" fill="#102b47"/>
+    <text x="180" y="90" fill="#79c0ff" font-size="18" font-weight="700">355 × 263 × 6</text>
+    <text x="180" y="115" fill="#f0f6fc" font-size="16">560,190 clock cycles</text>
+    <text x="360" y="83" fill="#a8b8cb" font-size="16" font-weight="700">÷ 64</text>
+    <path d="M336 98L375.0 98.0" fill="none" stroke="#8296af" stroke-width="2"/>
+    <path d="M384 98L375 93.3L375 102.7Z" fill="#8296af"/>
+    <rect x="393" y="62" width="295" height="67" rx="7" fill="#0b332d"/>
+    <text x="540" y="90" fill="#56dfbc" font-size="18" font-weight="700">8,752.96875 ticks</text>
+    <text x="540" y="115" fill="#f0f6fc" font-size="16">1/32 tick short of 8,753</text>
+  </g>
+  <g id="drift">
+    <text x="32" y="177" fill="#f0f6fc" font-size="18" font-weight="700" text-anchor="start">Accumulated error in ticks</text>
+    <text x="64" y="378" fill="#a8b8cb" font-size="16" text-anchor="end">0</text>
+    <path d="M80 372L648 372" fill="none" stroke="#384351" stroke-width="1"/>
+    <text x="64" y="338" fill="#a8b8cb" font-size="16" text-anchor="end">8</text>
+    <path d="M80 332L648 332" fill="none" stroke="#384351" stroke-width="1"/>
+    <text x="64" y="298" fill="#a8b8cb" font-size="16" text-anchor="end">16</text>
+    <path d="M80 292L648 292" fill="none" stroke="#384351" stroke-width="1"/>
+    <text x="64" y="258" fill="#a8b8cb" font-size="16" text-anchor="end">24</text>
+    <path d="M80 252L648 252" fill="none" stroke="#384351" stroke-width="1"/>
+    <text x="64" y="218" fill="#a8b8cb" font-size="16" text-anchor="end">32</text>
+    <path d="M80 212L648 212" fill="none" stroke="#384351" stroke-width="1"/>
+    <path d="M80 212L80 372" fill="none" stroke="#384351" stroke-width="1"/>
+    <text x="80" y="399" fill="#a8b8cb" font-size="16">0</text>
+    <circle cx="80" cy="372" r="4" fill="#ff938b"/>
+    <path d="M222 212L222 372" fill="none" stroke="#384351" stroke-width="1"/>
+    <text x="222" y="399" fill="#a8b8cb" font-size="16">256</text>
+    <circle cx="222" cy="332" r="4" fill="#ff938b"/>
+    <path d="M364 212L364 372" fill="none" stroke="#384351" stroke-width="1"/>
+    <text x="364" y="399" fill="#a8b8cb" font-size="16">512</text>
+    <circle cx="364" cy="292" r="4" fill="#ff938b"/>
+    <path d="M506 212L506 372" fill="none" stroke="#384351" stroke-width="1"/>
+    <text x="506" y="399" fill="#a8b8cb" font-size="16">768</text>
+    <circle cx="506" cy="252" r="4" fill="#ff938b"/>
+    <path d="M648 212L648 372" fill="none" stroke="#384351" stroke-width="1"/>
+    <text x="648" y="399" fill="#a8b8cb" font-size="16">1,024</text>
+    <circle cx="648" cy="212" r="4" fill="#ff938b"/>
+    <path d="M80 372L648 212" fill="none" stroke="#ff938b" stroke-width="3"/>
+    <path d="M80 372L648 372" fill="none" stroke="#56dfbc" stroke-width="3"/>
+    <text x="112" y="243" fill="#ff938b" font-size="17" font-weight="700" text-anchor="start">8,753 ticks per frame</text>
+    <text x="648" y="198" fill="#ff938b" font-size="17" font-weight="700" text-anchor="end">+32 ticks</text>
+    <text x="635" y="356" fill="#56dfbc" font-size="17" font-weight="700" text-anchor="end">Exact period: no drift</text>
+    <text x="360" y="431" fill="#a8b8cb" font-size="16">Frames elapsed</text>
+  </g>
+</svg>

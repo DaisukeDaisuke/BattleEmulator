@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Regenerate the README figures: python3 tools/battle-qa-art.py (standard library only)."""
 
+import re
 from html import escape
 from math import atan2, cos, sin
 from pathlib import Path
@@ -163,6 +164,141 @@ save(
     480,
     "Morag: from observed time to timer ticks",
     "The full two-second window contains 1,047,311 seeds. The fixed phase leaves 7,684 candidates. Both scans match only seed 66960167.",
+)
+
+# public/app.js represents a frame in units of 1/32 tick to avoid drift.
+clock_hz = 33_513_982
+frame_clocks = 355 * 263 * 6
+period32 = frame_clocks // 2
+morag_seed = 66_960_167
+
+group("frame-period")
+left(32, 38, "One DS frame", 20, "ink", True)
+text(688, 38, "64 clock cycles per timer tick", 17, "dim", False, "end")
+rect(32, 62, 295, 67, "sky")
+text(180, 90, "355 × 263 × 6", 18, "blue", True)
+text(180, 115, f"{frame_clocks:,} clock cycles", 16, "ink")
+text(360, 83, "÷ 64", 16, "dim", True)
+arrow(336, 98, 384, 98)
+rect(393, 62, 295, 67, "mint")
+text(540, 90, f"{period32 / 32:,.5f} ticks", 18, "green", True)
+text(540, 115, "1/32 tick short of 8,753", 16, "ink")
+end()
+group("drift")
+left(32, 177, "Accumulated error in ticks", 18, "ink", True)
+for err in (0, 8, 16, 24, 32):
+    y = 372 - err * 5
+    text(64, y + 6, err, 16, "dim", False, "end")
+    line(80, y, 648, y, "edge", 1)
+for count in (0, 256, 512, 768, 1024):
+    x = 80 + count * 568 // 1024
+    y = 372 - count * 5 // 32
+    line(x, 212, x, 372, "edge", 1)
+    text(x, 399, f"{count:,}", 16, "dim")
+    dot(x, y, "red", 4)
+line(80, 372, 648, 212, "red", 3)
+line(80, 372, 648, 372, "green", 3)
+left(112, 243, "8,753 ticks per frame", 17, "red", True)
+text(648, 198, "+32 ticks", 17, "red", True, "end")
+text(635, 356, "Exact period: no drift", 17, "green", True, "end")
+text(360, 431, "Frames elapsed", 16, "dim")
+end()
+save(
+    "frame-drift",
+    455,
+    "Rounding the frame period accumulates an error of 32 ticks",
+    "A DS frame takes 560,190 clock cycles. Rounding its length up by 1/32 tick each time moves the predicted boundary 32 ticks ahead after 1,024 frames.",
+)
+
+# Use the same demo seed as the time-window diagram. The phase is signed:
+# the remainder is closer to the following frame than to the previous one.
+group("frame-distance")
+frame_index = (32 * morag_seed + period32 // 2) // period32
+boundary = frame_index * period32 / 32
+phase = morag_seed - boundary
+left(32, 38, "Morag · seed 66,960,167", 20, "ink", True)
+text(688, 38, "Distance in timer ticks", 16, "dim", False, "end")
+left(46, 84, f"Frame {frame_index - 1:,}", 16, "dim", True)
+text(674, 84, f"Frame {frame_index:,}", 16, "dim", True, "end")
+text(360, 84, "8,752.96875 ticks", 17, "ink", True)
+line(46, 109, 674, 109)
+for x in (46, 674):
+    line(x, 96, x, 122, "ink")
+# Magnify the final 80 ticks of the frame, not the whole interval.
+start_x = round(674 - 628 * 80 * 32 / period32, 2)
+rect(start_x, 96, round(674 - start_x, 2), 26, "blue", r=0)
+line(start_x, 122, 46, 204, "line", 1.5, "5 5")
+line(674, 122, 674, 204, "line", 1.5, "5 5")
+left(46, 154, "Last 80 ticks", 16, "blue", True)
+end()
+group("signed-phase")
+scale = 628 / 80
+seed_x = round(674 + phase * scale, 2)
+rect(108.8, 204, 502.4, 34, "mint", r=2)
+line(46, 221, 674, 221)
+for offset in (-72, -8, 0):
+    x = round(674 + offset * scale, 1)
+    line(x, 201, x, 243, "ink" if offset == 0 else "green")
+    text(x, 266, str(offset).replace("-", "−"), 17, "ink" if offset == 0 else "green", True)
+arrow(674, 188, seed_x, 188, "blue")
+text((674 + seed_x) / 2, 175, f"{phase:g} ticks", 18, "blue", True)
+line(seed_x, 188, seed_x, 243, "blue")
+dot(seed_x, 221, "blue", 6)
+text(seed_x, 266, "Seed", 17, "blue", True)
+rect(32, 299, 656, 81, "panel")
+text(360, 330, f"{morag_seed:,} − {boundary:,.4f} = {phase:g}", 19, "ink", True)
+text(360, 359, "The seed falls inside the fixed window. Keep it.", 17, "green", True)
+end()
+save(
+    "signed-phase",
+    404,
+    "The Morag seed falls just before the nearest frame boundary",
+    "The nearest frame boundary is 66,960,210.9375. The seed lies 43.9375 ticks before it, inside the accepted interval from minus 72 to minus 8 ticks.",
+)
+
+# Hypothetical 30-second gap measured by the external timer. Match the
+# integer rounding in querySeedRanges; the diagram prints inclusive ends.
+group("elapsed-time")
+seconds = 30
+estimated = seconds * clock_hz / frame_clocks
+frames = round(estimated)
+left(32, 38, "Next encounter", 20, "ink", True)
+text(688, 38, f"Reference seed: {morag_seed:,}", 17, "dim", False, "end")
+rect(32, 61, 656, 64, "sky")
+frame_ms = 1000 * frame_clocks / clock_hz
+text(360, 101, f"{seconds * 1000:,} ms ÷ {frame_ms:.6f} ms ≈ {estimated:,.3f} frames", 19, "blue", True)
+arrow(360, 126, 360, 150)
+text(360, 179, f"Nearest frame count: {frames:,}", 19, "ink", True)
+path("M360 191V207H141M360 207H579")
+end()
+group("three-centers")
+for x, step in [(141, -1), (360, 0), (579, 1)]:
+    k = frames + step
+    center = morag_seed + (k * period32 + 16) // 32
+    arrow(x, 207, x, 228)
+    rect(x - 102, 230, 204, 161, "mint" if step == 0 else "panel", "edge")
+    text(x, 260, f"{k:,} frames", 17, "ink", True)
+    text(x, 294, f"{center:,}", 20, "green", True)
+    line(x - 85, 310, x + 85, 310, "edge", 1)
+    for y, sign in [(340, -1), (370, 1)]:
+        text(
+            x,
+            y,
+            f"{'−' if sign < 0 else '+'}32: {center + sign * 32:,}",
+            16,
+            "dim",
+            False,
+            "middle",
+            True,
+        )
+text(360, 427, "Each center includes 32 ticks on either side.", 17, "dim")
+text(360, 464, "65 + 65 + 65 = 195 candidates", 21, "green", True)
+end()
+save(
+    "predicted-frames",
+    490,
+    "Predicting three candidate windows from a 30-second gap",
+    "Starting at the Morag seed, an illustrative 30 seconds gives about 1,794.783 frames. Search 65 seeds around each of the centers for 1,794, 1,795 and 1,796 frames.",
 )
 
 # public/app.js: phaseSeedWindows and battleAutoTimer.querySeedRanges.
@@ -511,6 +647,139 @@ save(
     405,
     "How the OCR reader encodes a glyph",
     "An illustrative 12 by 12 digit is divided into 36 blocks of four pixels. The reader counts the foreground pixels in each block, producing values from zero to four.",
+)
+
+# The two OCR diagrams share a synthetic 24-column line. Each integer is a
+# column of 12 foreground bits, as passed to VisionNew.decode in the README.
+columns = [
+    0,
+    0,
+    0,
+    988,
+    0,
+    3123,
+    0,
+    3123,
+    0,
+    2005,
+    16,
+    0,
+    0,
+    0,
+    988,
+    0,
+    3123,
+    0,
+    3123,
+    0,
+    2005,
+    16,
+    0,
+    0,
+]
+reader = (out.parents[1] / "public" / "vision_new.js").read_text(encoding="utf-8")
+references = {
+    int(digit): list(map(int, vector))
+    for digit, vector in re.findall(r'"([６８])"\s*:\s*"([0-4]{36})"', reader)
+}
+
+
+def signature(start):
+    # vision_new.js stores each column of six block counts consecutively.
+    return [
+        sum(((columns[x] >> shift) & 3).bit_count() for x in (col, col + 1))
+        for col in range(start, start + 12, 2)
+        for shift in range(0, 12, 2)
+    ]
+
+
+def distance(sample, digit):
+    return sum(abs(a - b) for a, b in zip(sample, references[digit]))
+
+
+group("dictionary-match")
+left(32, 37, "Which digit is closer?", 20, "ink", True)
+text(688, 37, "Sample at column 1", 17, "dim", False, "end")
+sample = signature(1)
+for cx, digit, caption in [
+    (132, 6, "Dictionary: 6"),
+    (360, None, "Sample"),
+    (588, 8, "Dictionary: 8"),
+]:
+    counts = sample if digit is None else references[digit]
+    text(cx, 82, caption, 18, "blue" if digit is None else "ink", True)
+    for i, count in enumerate(counts):
+        x = cx - 90 + (i // 6) * 30
+        y = 99 + (i % 6) * 30
+        differs = count != sample[i]
+        fill = "rose" if differs else ("sky" if count else "panel")
+        rect(x, y, 30, 30, fill, "edge", 0)
+        color = "red" if differs else ("blue" if count else "dim")
+        text(x + 15, y + 21, count, 16, color, bool(count))
+    for i, count in enumerate(counts):
+        if count != sample[i]:
+            path(f"M{cx - 90 + (i // 6) * 30} {99 + (i % 6) * 30}h30v30h-30Z", "red", 2)
+    text(cx, 310, f"{sum(counts)} ink pixels", 16, "dim")
+    if digit is not None:
+        rect(cx - 90, 328, 180, 46, "mint" if digit == 8 else "panel")
+        text(
+            cx,
+            358,
+            f"Distance = {distance(sample, digit)}",
+            18,
+            "green" if digit == 8 else "ink",
+            True,
+        )
+arrow(260, 189, 232, 189)
+arrow(460, 189, 488, 189)
+text(360, 414, "Each outlined cell differs from the sample by one ink pixel.", 17, "dim")
+end()
+save(
+    "glyph-distance",
+    441,
+    "Comparing a sample with the dictionary entries for 6 and 8",
+    "The 6 has the same total ink as the sample but differs in two blocks. The 8 differs by one pixel in just one block, so it is closer.",
+)
+
+
+# At column 1 the best single match conflicts with the window starting at 12.
+# The two rows below show that conflict, then the best non-overlapping pair.
+def glyph_window(start, digit, y, color, fill):
+    feature = signature(start)
+    score = sum(feature) - 1.5 * distance(feature, digit)
+    x = 48 + start * 26
+    rect(x + 1, y, 310, 44, fill, color, 5)
+    text(x + 156, y + 29, f"Digit {digit}  ·  {score:g} points", 17, color, True)
+    return score
+
+
+group("overlap")
+left(32, 38, "Two windows share column 12", 19, "ink", True)
+text(688, 38, "12 columns per glyph", 16, "dim", False, "end")
+for col in range(24):
+    text(61 + col * 26, 79, col, 15, "red" if col == 12 else "dim", col == 12)
+    line(48 + col * 26, 88, 48 + col * 26, 204, "edge", 1)
+line(672, 88, 672, 204, "edge", 1)
+glyph_window(1, 8, 92, "blue", "sky")
+glyph_window(12, 8, 156, "blue", "sky")
+rect(360, 92, 26, 108, "rose", "red", 2, 2)
+cross(373, 146)
+text(360, 238, "Taking columns 1–12 leaves only 11 columns for the next glyph.", 17, "dim")
+end()
+line(32, 262, 688, 262, "edge", 1)
+group("best-pair")
+left(32, 301, "Best non-overlapping pair", 19, "green", True)
+text(204, 337, "Columns 0–11", 16, "dim")
+text(516, 337, "Columns 12–23", 16, "dim")
+score6 = glyph_window(0, 6, 352, "green", "mint")
+score8 = glyph_window(12, 8, 352, "green", "mint")
+text(360, 440, f"Decoded line: 68    ·    Total score: {score6 + score8:g}", 20, "green", True)
+end()
+save(
+    "glyph-windows",
+    469,
+    "Choosing non-overlapping character windows",
+    "The two 8s at columns 1 and 12 overlap. Taking the 6 at column 0 instead lets the decoder also take the 8 at column 12, scoring 51.5 points.",
 )
 
 # vision_new.js confirms two readings. vision.js consumes the pending slot once.

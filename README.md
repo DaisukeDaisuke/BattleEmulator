@@ -113,9 +113,11 @@ It is also important **not to stop at the first matching seed**. A short observa
 
 ### Can we avoid searching most of those one million seeds?
 
-Yes! Why search every tick when the game reads the timer at almost the same point in every frame?
+The [Morag demo][morag] has **1,047,311** possible timer ticks in two seconds. On a real DS, the game reads the timer at nearly the same point in each frame. Checking only the ticks close to that point leaves **7,684** candidates. Both searches find the same seed, `66960167`.
 
-The Nintendo DS display requires 355 × 263 × 6 clock cycles per frame. Our battle timer is clocked at 1/64 of the system clock:
+**How far apart are two frames?**
+
+The timer advances once every 64 system clock cycles. The display takes 355 × 263 × 6 = 560,190 cycles per frame. Dividing 560,190 by 64 gives the number of timer ticks in one frame, $P$. The clock rate cancels out:
 
 ```math
 f_{\mathrm{timer}}=\frac{33,513,982}{64}=523,655.96875\ \mathrm{ticks/s}
@@ -137,13 +139,29 @@ If we simply round $P$ to 8753, we introduce the following error after $n$ frame
 \epsilon(n)=n\left(8753-\frac{280095}{32}\right)=\frac{n}{32}
 ```
 
-Already after 1024 frames (~17 seconds), we have drifted by 32 ticks! Instead of accumulating this error, we work with $32S$ and the *integer* period 280095. The signed distance of a seed from the nearest frame boundary is
+Rounding up adds just 1/32 of a tick per frame. After 1,024 frames (17.1 seconds), the predicted boundary is already 32 ticks late. That is the entire margin on one side of our first search window.
+
+![Rounding the frame length to 8,753 ticks adds 32 ticks of error after 1,024 frames. The exact period has no rounding drift.](./image/qa/frame-drift-dark.svg#gh-dark-mode-only)
+![Rounding the frame length to 8,753 ticks adds 32 ticks of error after 1,024 frames. The exact period has no rounding drift.](./image/qa/frame-drift-light.svg#gh-light-mode-only)
+
+[Clock and frame constants](./public/app.js#L52-L65) · [Integer frame arithmetic](./public/app.js#L1465-L1480)
+
+**How close is a seed to the nearest frame boundary?**
+
+We measure time in units of 1/32 tick. One frame is then exactly 280,095 units, and seed $S$ is at $32S$. Dividing by 280,095 and taking the remainder tells us how far we are past the **previous** boundary. If we are more than halfway through the frame, it is shorter to count backwards from the **next** one. The result, converted back to ticks, is the signed phase $\phi(S)$:
 
 ```math
 \phi(S)=\frac{(32S+140047)\bmod280095-140047}{32}
 ```
 
-On the first encounter, we search the experimentally determined interval centered at −40 ticks with a radius of 32 ticks:
+The two occurrences of 140,047 shift the remainder into the range −140,047 to +140,047. For the Morag seed, the ordinary remainder is 278,689. We are only $280095-278689=1406$ units **before** the next boundary, so the phase is $-1406/32=-43.9375$ ticks.
+
+![Seed 66,960,167 is 43.9375 ticks before frame boundary 7,650. The enlarged last 80 ticks show it inside the fixed window.](./image/qa/signed-phase-dark.svg#gh-dark-mode-only)
+![Seed 66,960,167 is 43.9375 ticks before frame boundary 7,650. The enlarged last 80 ticks show it inside the fixed window.](./image/qa/signed-phase-light.svg#gh-light-mode-only)
+
+[Signed phase calculation](./public/app.js#L770-L773) · [First-encounter settings](./public/app.js#L52-L55)
+
+On the first encounter, the measured center is −40 ticks. We allow 32 ticks on either side:
 
 ```math
 -72\leq\phi(S)\leq-8
@@ -154,15 +172,19 @@ On the first encounter, we search the experimentally determined interval centere
  \simeq\frac{65}{8752.96875}\simeq\frac{1}{135}
 ```
 
-But the fun starts with the **second battle**. We now have the exact reference seed $S_0$! We can search around $S_0+kP$ (±24 ticks) instead of assuming the initial phase of the timer.
+The ratio uses 65 as an approximation. A window contains 65 integer ticks when both endpoints are integers, otherwise 64. In the Morag demo, 4 of the 120 windows contain 65 ticks and the other 116 contain 64. That gives $4\times65+116\times64=7684$ candidates.
 
-Can we eliminate the unknown integer $k$ as well? **Yes!** We use an external timer (the browser's monotonic clock, with battle-BGM detection or manual timing) to measure the elapsed time between encounters. Let $\Delta t$ be the timer difference in microseconds.
+**Which frames should we check in the next battle?**
+
+Once we have a reference seed $S_0$, we can use its measured phase instead of −40. Without an external time measurement, we check every frame in the requested interval, allowing ±24 ticks around $S_0+kP$, where $k$ is the number of frames since the reference battle.
+
+With two manual timestamps or two battle-BGM detections, the browser's monotonic clock gives us the elapsed time $\Delta t$ in microseconds. Dividing it by the duration of a frame and rounding to the nearest whole number gives our estimate $\hat{k}$:
 
 ```math
 \hat{k}=\mathrm{round}\left(\frac{\Delta t\cdot33,513,982}{10^6\cdot560190}\right)
 ```
 
-Instead of testing every frame, predict the three centers corresponding to $\hat{k}-1,\hat{k},\hat{k}+1$:
+For example, suppose the next encounter starts exactly 30 seconds after the Morag demo. That is about 1,794.783 frames. We try 1,795 frames, plus one frame earlier and one later. For each of these three frame counts, we convert the **whole elapsed interval** to ticks, round once, and add the reference seed:
 
 ```math
 C_j=S_0+\mathrm{round}\left(\frac{(\hat{k}+j)\cdot280095}{32}\right),
@@ -177,17 +199,24 @@ C_j=S_0+\mathrm{round}\left(\frac{(\hat{k}+j)\cdot280095}{32}\right),
 |\mathcal{S}|=3(2\cdot32+1)=195
 ```
 
+![A hypothetical 30-second gap gives three centers: 82,662,993, 82,671,746 and 82,680,499. Each window includes its center and 32 ticks on either side.](./image/qa/predicted-frames-dark.svg#gh-dark-mode-only)
+![A hypothetical 30-second gap gives three centers: 82,662,993, 82,671,746 and 82,680,499. Each window includes its center and 32 ticks on either side.](./image/qa/predicted-frames-light.svg#gh-light-mode-only)
+
+[Elapsed time to three seed ranges](./public/app.js#L1328-L1347)
+
+How does that compare with scanning one full second?
+
 ```math
 \frac{N_{\mathrm{full}}(1\ \mathrm{s})}{|\mathcal{S}|}
 =\frac{523655.96875}{195}\simeq2685\approx3000
 ```
 
-**We have reduced the search space to roughly 1/3000 of a one-second unfiltered search, without optimizing a single instruction of the C++ emulator.** A 2-second interval starts at roughly one million candidates; the same prediction still needs only 195.
+The predicted search checks **195 seeds** whether the configured interval is one or two seconds. If none match, the browser retries the normal phase search. The 195 count covers the first attempt only.
 
 ![Fixed and relative phase windows, and the three 65-seed windows predicted by the external timer.](./image/qa/phase-windows-dark.svg#gh-dark-mode-only)
 ![Fixed and relative phase windows, and the three 65-seed windows predicted by the external timer.](./image/qa/phase-windows-light.svg#gh-light-mode-only)
 
-[Predicted frames](./public/app.js#L1328-L1347) · [Phase windows](./public/app.js#L1465-L1480) · [Reference phase](./public/app.js#L1896-L1900) · [Retry on zero matches](./public/app.js#L1975-L2001)
+[Phase windows](./public/app.js#L1465-L1480) · [Reference phase](./public/app.js#L1896-L1900) · [Retry on zero matches](./public/app.js#L1975-L2001)
 
 Phase identification relies on the timing of an actual DS. DeSmuME does not implement these timers correctly for this purpose, so for emulator-generated observations we must brute-force the time interval instead. Some of the hard-coded seeds in the battle branches have offsets of 200–2000 ticks from the frame boundary: a clear signature of emulator-derived samples in this project. For example, the Ragin' Contagion demo seed `0xa467660` has $\phi(S)=+264.46875$, far outside the hardware window. Turn phase filtering off for that demo!
 
@@ -389,23 +418,59 @@ We have reduced the character to just **36 numbers, each between 0 and 4**. A li
 ![A 12 by 12 example glyph becomes 36 ink counts. The outlined two-by-two block contains three ink pixels.](./image/qa/glyph-features-dark.svg#gh-dark-mode-only)
 ![A 12 by 12 example glyph becomes 36 ink counts. The outlined two-by-two block contains three ink pixels.](./image/qa/glyph-features-light.svg#gh-light-mode-only)
 
-[Block counts](./public/vision_new.js#L14-L22) · [Dictionary comparison](./public/vision_new.js#L40-L54)
+[Block counts](./public/vision_new.js#L14-L22)
 
-To recognize a character, the classifier finds the nearest feature vector in the shared battle-font dictionary:
+**Which character fits one window?**
+
+The classifier compares the 36 counts in the window ($g$) with the counts for each allowed character ($r$). It adds up the absolute differences, so extra ink in one block cannot cancel missing ink in another:
 
 ```math
 d(g,r)=\sum_{k=0}^{35}|g_k-r_k|
 ```
 
-The difference in total ink is a cheap lower bound on this distance, so we can eliminate many characters before comparing all 36 features. We also terminate a comparison as soon as its accumulated distance exceeds the best match.
+Consider a synthetic sample with 28 ink pixels. The dictionary entry for `６` also has 28, but one block has an extra pixel and another has one too few. Its distance is $1+1=2$. The entry for `８` has 29 pixels, yet only one block differs. Its distance is 1, so `８` wins.
 
-Finding individual characters is not quite enough, since the battle text contains variable spaces. The decoder uses dynamic programming to choose the combination of non-overlapping 12-pixel-wide glyphs that explains the most foreground pixels. If $n_x$ is the ink count of a candidate at column $x$, and $d_x$ its feature distance, the scoring rule for a valid glyph is
+![The sample differs from the dictionary entry for 6 in two blocks and from 8 in just one.](./image/qa/glyph-distance-dark.svg#gh-dark-mode-only)
+![The sample differs from the dictionary entry for 6 in two blocks and from 8 in just one.](./image/qa/glyph-distance-light.svg#gh-light-mode-only)
+
+[Dictionary entries for 6 and 8](./public/vision_new.js#L858-L860) · [Nearest match](./public/vision_new.js#L40-L54)
+
+Total ink still helps us skip work. If the best distance so far is 2, a 31-pixel entry cannot beat it: at least three pixels differ from the 28-pixel sample. The classifier also stops adding block differences as soon as the running total reaches the best distance.
+
+**Where does the next character start?**
+
+A 12-pixel window can start at any column. Shifting it by just one pixel changes which strokes fall into each block. The decoder works from right to left, storing the best score $F(x)$ for the rest of the line starting at column $x$. At each column it can skip one pixel or accept a valid glyph and advance 12 pixels. A glyph with $n_x$ ink pixels and distance $d_x$ contributes $n_x-1.5d_x$ points:
 
 ```math
 F(x)=\max\left(F(x+1),\ n_x-1.5d_x+F(x+12)\right)
 ```
 
-The decoder can skip an unexplained pixel region instead of forcing it to become a character. Now we are reading an entire line of text, rather than maintaining a new collection of screenshot templates for every boss.
+In the 24-column example below, the `８` at column 1 scores $28-1.5\times1=26.5$. It occupies columns 1 through 12, so it overlaps the `８` starting at column 12. Taking the slightly weaker `６` at column 0 instead scores $28-1.5\times2=25$ and leaves the second `８` intact. The best pair scores **51.5**.
+
+![Two 8s would share column 12. Reading a 6 at column 0 and an 8 at column 12 instead gives 51.5 points.](./image/qa/glyph-windows-dark.svg#gh-dark-mode-only)
+![Two 8s would share column 12. Reading a 6 at column 0 and an 8 at column 12 instead gives 51.5 points.](./image/qa/glyph-windows-light.svg#gh-light-mode-only)
+
+[Window checks and scoring](./public/vision_new.js#L500-L513) · [Reading the chosen windows](./public/vision_new.js#L514-L533)
+
+<details>
+<summary>Reproduce both examples with the line decoder</summary>
+
+Each integer below encodes one column of 12 pixels. Run this in the browser console with [vision_new.js](./public/vision_new.js) loaded. This exercises the general text decoder; damage values have additional checks described below.
+
+```js
+const dict = new VisionNew.BattleSet(VisionNew.battle);
+const cols = Uint16Array.of(
+  0, 0, 0, 988, 0, 3123, 0, 3123, 0, 2005, 16, 0,
+  0, 0, 988, 0, 3123, 0, 3123, 0, 2005, 16, 0, 0
+);
+for (const digit of ['６', '８']) {
+  console.log(digit, dict.nearest(cols, 1, 28, [dict.idx.get(digit)]).dist);
+}
+// ６ 2, ８ 1
+console.log(VisionNew.decode(dict, cols, {}).text); // ６８
+```
+
+</details>
 
 #### Why don't we just parse the OCR text and send it to the battle emulator?
 

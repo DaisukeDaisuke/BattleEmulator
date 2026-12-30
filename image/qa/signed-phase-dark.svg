@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="404" viewBox="0 0 720 404" role="img" aria-labelledby="title desc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" text-anchor="middle">
+  <title id="title">The Morag seed falls just before the nearest frame boundary</title>
+  <desc id="desc">The nearest frame boundary is 66,960,210.9375. The seed lies 43.9375 ticks before it, inside the accepted interval from minus 72 to minus 8 ticks.</desc>
+  <rect x="0.5" y="0.5" width="719" height="403" rx="12" fill="#0d1117" stroke="#384351"/>
+  <g id="frame-distance">
+    <text x="32" y="38" fill="#f0f6fc" font-size="20" font-weight="700" text-anchor="start">Morag · seed 66,960,167</text>
+    <text x="688" y="38" fill="#a8b8cb" font-size="16" text-anchor="end">Distance in timer ticks</text>
+    <text x="46" y="84" fill="#a8b8cb" font-size="16" font-weight="700" text-anchor="start">Frame 7,649</text>
+    <text x="674" y="84" fill="#a8b8cb" font-size="16" font-weight="700" text-anchor="end">Frame 7,650</text>
+    <text x="360" y="84" fill="#f0f6fc" font-size="17" font-weight="700">8,752.96875 ticks</text>
+    <path d="M46 109L674 109" fill="none" stroke="#8296af" stroke-width="2"/>
+    <path d="M46 96L46 122" fill="none" stroke="#f0f6fc" stroke-width="2"/>
+    <path d="M674 96L674 122" fill="none" stroke="#f0f6fc" stroke-width="2"/>
+    <rect x="668.26" y="96" width="5.74" height="26" rx="0" fill="#79c0ff"/>
+    <path d="M668.26 122L46 204" fill="none" stroke="#8296af" stroke-width="1.5" stroke-dasharray="5 5"/>
+    <path d="M674 122L674 204" fill="none" stroke="#8296af" stroke-width="1.5" stroke-dasharray="5 5"/>
+    <text x="46" y="154" fill="#79c0ff" font-size="16" font-weight="700" text-anchor="start">Last 80 ticks</text>
+  </g>
+  <g id="signed-phase">
+    <rect x="108.8" y="204" width="502.4" height="34" rx="2" fill="#0b332d"/>
+    <path d="M46 221L674 221" fill="none" stroke="#8296af" stroke-width="2"/>
+    <path d="M108.8 201L108.8 243" fill="none" stroke="#56dfbc" stroke-width="2"/>
+    <text x="108.8" y="266" fill="#56dfbc" font-size="17" font-weight="700">−72</text>
+    <path d="M611.2 201L611.2 243" fill="none" stroke="#56dfbc" stroke-width="2"/>
+    <text x="611.2" y="266" fill="#56dfbc" font-size="17" font-weight="700">−8</text>
+    <path d="M674.0 201L674.0 243" fill="none" stroke="#f0f6fc" stroke-width="2"/>
+    <text x="674.0" y="266" fill="#f0f6fc" font-size="17" font-weight="700">0</text>
+    <path d="M674 188L338.1 188.0" fill="none" stroke="#79c0ff" stroke-width="2"/>
+    <path d="M329.09 188L338.09 192.7L338.09 183.3Z" fill="#79c0ff"/>
+    <text x="501.54499999999996" y="175" fill="#79c0ff" font-size="18" font-weight="700">-43.9375 ticks</text>
+    <path d="M329.09 188L329.09 243" fill="none" stroke="#79c0ff" stroke-width="2"/>
+    <circle cx="329.09" cy="221" r="6" fill="#79c0ff"/>
+    <text x="329.09" y="266" fill="#79c0ff" font-size="17" font-weight="700">Seed</text>
+    <rect x="32" y="299" width="656" height="81" rx="7" fill="#161b22"/>
+    <text x="360" y="330" fill="#f0f6fc" font-size="19" font-weight="700">66,960,167 − 66,960,210.9375 = -43.9375</text>
+    <text x="360" y="359" fill="#56dfbc" font-size="17" font-weight="700">The seed falls inside the fixed window. Keep it.</text>
+  </g>
+</svg>

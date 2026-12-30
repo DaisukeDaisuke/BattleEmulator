@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="490" viewBox="0 0 720 490" role="img" aria-labelledby="title desc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" text-anchor="middle">
+  <title id="title">Predicting three candidate windows from a 30-second gap</title>
+  <desc id="desc">Starting at the Morag seed, an illustrative 30 seconds gives about 1,794.783 frames. Search 65 seeds around each of the centers for 1,794, 1,795 and 1,796 frames.</desc>
+  <rect x="0.5" y="0.5" width="719" height="489" rx="12" fill="#0d1117" stroke="#384351"/>
+  <g id="elapsed-time">
+    <text x="32" y="38" fill="#f0f6fc" font-size="20" font-weight="700" text-anchor="start">Next encounter</text>
+    <text x="688" y="38" fill="#a8b8cb" font-size="17" text-anchor="end">Reference seed: 66,960,167</text>
+    <rect x="32" y="61" width="656" height="64" rx="7" fill="#102b47"/>
+    <text x="360" y="101" fill="#79c0ff" font-size="19" font-weight="700">30,000 ms ÷ 16.715113 ms ≈ 1,794.783 frames</text>
+    <path d="M360 126L360.0 141.0" fill="none" stroke="#8296af" stroke-width="2"/>
+    <path d="M360 150L364.7 141L355.3 141Z" fill="#8296af"/>
+    <text x="360" y="179" fill="#f0f6fc" font-size="19" font-weight="700">Nearest frame count: 1,795</text>
+    <path d="M360 191V207H141M360 207H579" fill="none" stroke="#8296af" stroke-width="2"/>
+  </g>
+  <g id="three-centers">
+    <path d="M141 207L141.0 219.0" fill="none" stroke="#8296af" stroke-width="2"/>
+    <path d="M141 228L145.7 219L136.3 219Z" fill="#8296af"/>
+    <rect x="39" y="230" width="204" height="161" rx="7" fill="#161b22" stroke="#384351" stroke-width="1"/>
+    <text x="141" y="260" fill="#f0f6fc" font-size="17" font-weight="700">1,794 frames</text>
+    <text x="141" y="294" fill="#56dfbc" font-size="20" font-weight="700">82,662,993</text>
+    <path d="M56 310L226 310" fill="none" stroke="#384351" stroke-width="1"/>
+    <text x="141" y="340" fill="#a8b8cb" font-size="16" font-family="monospace">−32: 82,662,961</text>
+    <text x="141" y="370" fill="#a8b8cb" font-size="16" font-family="monospace">+32: 82,663,025</text>
+    <path d="M360 207L360.0 219.0" fill="none" stroke="#8296af" stroke-width="2"/>
+    <path d="M360 228L364.7 219L355.3 219Z" fill="#8296af"/>
+    <rect x="258" y="230" width="204" height="161" rx="7" fill="#0b332d" stroke="#384351" stroke-width="1"/>
+    <text x="360" y="260" fill="#f0f6fc" font-size="17" font-weight="700">1,795 frames</text>
+    <text x="360" y="294" fill="#56dfbc" font-size="20" font-weight="700">82,671,746</text>
+    <path d="M275 310L445 310" fill="none" stroke="#384351" stroke-width="1"/>
+    <text x="360" y="340" fill="#a8b8cb" font-size="16" font-family="monospace">−32: 82,671,714</text>
+    <text x="360" y="370" fill="#a8b8cb" font-size="16" font-family="monospace">+32: 82,671,778</text>
+    <path d="M579 207L579.0 219.0" fill="none" stroke="#8296af" stroke-width="2"/>
+    <path d="M579 228L583.7 219L574.3 219Z" fill="#8296af"/>
+    <rect x="477" y="230" width="204" height="161" rx="7" fill="#161b22" stroke="#384351" stroke-width="1"/>
+    <text x="579" y="260" fill="#f0f6fc" font-size="17" font-weight="700">1,796 frames</text>
+    <text x="579" y="294" fill="#56dfbc" font-size="20" font-weight="700">82,680,499</text>
+    <path d="M494 310L664 310" fill="none" stroke="#384351" stroke-width="1"/>
+    <text x="579" y="340" fill="#a8b8cb" font-size="16" font-family="monospace">−32: 82,680,467</text>
+    <text x="579" y="370" fill="#a8b8cb" font-size="16" font-family="monospace">+32: 82,680,531</text>
+    <text x="360" y="427" fill="#a8b8cb" font-size="17">Each center includes 32 ticks on either side.</text>
+    <text x="360" y="464" fill="#56dfbc" font-size="21" font-weight="700">65 + 65 + 65 = 195 candidates</text>
+  </g>
+</svg>
