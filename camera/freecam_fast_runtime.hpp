@@ -1804,15 +1804,8 @@ inline constexpr std::int32_t kCameraActorWorldBound = INT32_C(0x6000);
     return CommitCurrentRouteEnd(actorId);
 }
 
-// JPN 021E7254..021E7350 (v4 func_ov025_021e6cf4). Sample the direction
-// at impact, before 0216964C resolves reserved cells. Round the two signed
-// products separately: their results need not be exact opposites.
-[[nodiscard]] inline bool PlaceBattlePair(const std::size_t source, const std::size_t target) noexcept {
-    auto& state = ThreadContext();
-    auto& a = state.presentationActors[source];
-    auto& b = state.presentationActors[target];
-    const std::int64_t dx = detail::BattleWorldX(b) - detail::BattleWorldX(a);
-    const std::int64_t dz = detail::BattleWorldZ(b) - detail::BattleWorldZ(a);
+struct BattleDirection { std::int64_t x, z; };
+[[nodiscard]] inline BattleDirection NormalizeBattleDirection(std::int64_t dx, std::int64_t dz) noexcept {
     // Vector3fixSquaredDistance rounds each component to Q12 separately;
     // Vector3fix_Normalize uses the unrounded sum for the divider and sqrt.
     const bool separated = ((dx * dx + 2048) >> 12) + ((dz * dz + 2048) >> 12) > 0;
@@ -1821,6 +1814,39 @@ inline constexpr std::int32_t kCameraActorWorldBound = INT32_C(0x6000);
         ((UINT64_C(1) << 56) / squared) * detail::IntegerSquareRoot(squared * 4));
     const auto ux = (scale * dx + (INT64_C(1) << 44)) >> 45;
     const auto uz = !separated ? 4096 : (scale * dz + (INT64_C(1) << 44)) >> 45;
+    return {ux, uz};
+}
+
+// The following setup reads the attacker's impact coordinates for 021E2904,
+// not the cell reserved by the route. Keep start/goal/auxiliary intact.
+inline void CommitHeroAttackApproach(std::uint16_t targetId) noexcept {
+    auto& state = ThreadContext();
+    const auto target = FindPresentationActorIndex(targetId);
+    if (target >= state.presentationActorCount) return;
+    auto& hero = state.presentationActors[0];
+    const auto& foe = state.presentationActors[target];
+    const auto dx = detail::BattleWorldX(hero) - detail::BattleWorldX(foe);
+    const auto dz = detail::BattleWorldZ(hero) - detail::BattleWorldZ(foe);
+    if (!dx && !dz) return;
+    const auto [ux, uz] = NormalizeBattleDirection(dx, dz);
+    // Observed JPN stop distance against 012a: 7576 with spear, 6552 unarmed.
+    constexpr auto bare = ResolvePlayerProfileFromEquipment(0x3382, kNoEquipmentItemId);
+    const int reach = state.presentationMembershipProfiles[0] == bare ? 0xc00 : 0x1000;
+    const int distance = foe.battleRadius / 2 + reach;
+    hero.worldX = hero.battleWorldX = detail::BattleWorldX(foe) + ((ux * distance + 2048) >> 12);
+    hero.worldZ = hero.battleWorldZ = detail::BattleWorldZ(foe) + ((uz * distance + 2048) >> 12);
+    state.nearestNodeCache[0] = {};
+}
+
+// JPN 021E7254..021E7350 (v4 func_ov025_021e6cf4). Sample the direction
+// at impact, before 0216964C resolves reserved cells. Round the two signed
+// products separately: their results need not be exact opposites.
+[[nodiscard]] inline bool PlaceBattlePair(const std::size_t source, const std::size_t target) noexcept {
+    auto& state = ThreadContext();
+    auto& a = state.presentationActors[source];
+    auto& b = state.presentationActors[target];
+    const auto [ux, uz] = NormalizeBattleDirection(
+        detail::BattleWorldX(b) - detail::BattleWorldX(a), detail::BattleWorldZ(b) - detail::BattleWorldZ(a));
     const int half = (0x6000 + a.battleRadius / 2 + b.battleRadius / 2) / 2;
     if (!ResetAllPresentationActorsForCameraPlacement()) return false;
     const auto place = [&](auto& actor, int distance) {

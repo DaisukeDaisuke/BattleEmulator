@@ -75,12 +75,33 @@ struct Branch {
     size_t cmd=0,e=0,d=0;
 };
 bool observations(Branch& b,const BattleResult& log){
-    for(auto& r:log.records){
+    for(size_t i=0;i<log.records.size();++i){
+        const auto& r=log.records[i];
         bool foe=r.actor!=0;
         if(foe&&b.e<enemy.size()&&enemy[b.e++]!=r.action)return false;
         switch(r.action){case 1:case 25:case 34:case 44:case 45:case 69:case 70:case 198:break;default:continue;}
         if(b.d<damages.size()){
-            int v=damages[b.d++];
+            const int v=damages[b.d++],source=v>>16;
+            // OCR supplies one message per Multithrust. Legacy observations
+            // still carry a separate amount (including zero) for every hit.
+            if(source==1034||source==1035){
+                if(r.action!=B::MULTITHRUST)return false;
+                int total=0,recipients=0;
+                std::array<bool,B::ACTOR_COUNT> struck{};
+                for(;;){
+                    const auto& hit=log.records[i];
+                    total+=hit.damage;
+                    if(hit.damage&&!struck[hit.target]){struck[hit.target]=true;++recipients;}
+                    if(i+1==log.records.size()||log.records[i+1].action!=B::MULTITHRUST)break;
+                    ++i;
+                }
+                if((source==1035)!=(recipients>1)||total/std::max(1,recipients)!=(v&65535))return false;
+                continue;
+            }
+            if(source==1070){
+                if(r.action!=B::VITAL_POINT_THRUST||!r.instantDeath||(v&65535)!=0)return false;
+                continue;
+            }
             if(!damage_source::matches(v,r.damage,r.action,foe)&&!(foe&&r.actor>1&&(v>>16)==999+r.actor&&(v&65535)==r.damage))return false;
         }
     }

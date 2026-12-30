@@ -5,7 +5,7 @@
 inline constexpr int KIRA_ACTORS = 9; // 0 + c0..c7
 struct BattleRecord {
     int turn, actor, action, target, damage, rngBefore, rngAfter;
-    bool critical, evaded;
+    bool critical, evaded, instantDeath=false;
     std::array<int,KIRA_ACTORS> hp{}, mp{};
 };
 struct BattleResult {

@@ -819,6 +819,9 @@ void camera::Main(int *position, const int32_t *actions, const BattleActorRef *a
             );
         }
         if (placements) (void)ApplyMinedCameraPlacementBounds(placements, 0, runtimeActorId, runtimeTargetId);
+        if (after == BattleEmulator::ATTACK_ALLY && hasPresentationRecord) {
+            CommitHeroAttackApproach(runtimeTargetId);
+        }
         if (after != BattleEmulator::ATTACK_ALLY) {//味方の攻撃→上空だとフリーカメラが特異点の挙動する
             preemptive = false;
         }
@@ -854,16 +857,11 @@ void camera::Main(int *position, const int32_t *actions, const BattleActorRef *a
 #endif
     }
 
-    // Turn-end global formation recenter. Live ROM call-stack evidence places
-    // overlay26:021D9434 here in the battle turn-end state machine, after the
-    // complete action sequence, not inside any one action's presentation. Its
-    // state-3 path first calls 021695A8 to restore every actor's base battle
-    // world, then performs the global formation recenter.
+    // Restore base worlds first. CompleteCamera registers any reinforcement
+    // before 021D9434 recenters the entire formation, including the new actor.
     if (runtimeReady) {
         const bool restored = RestoreAllPresentationActorsToBaseBattleWorld();
         assert(restored && "turn-end presentation base-world restore failed");
-        const bool recentered = ApplyTurnEndGlobalPresentationRecenter();
-        assert(recentered && "turn-end presentation recenter failed");
     }
 }
 

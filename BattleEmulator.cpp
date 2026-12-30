@@ -25,9 +25,13 @@ bool spawnCamera(int slot) {
         int x=slot<=5?xs[slot][i-1]:(2*i-slot-1)*1536;
         if(i<slot) a[i].battleWorldX=a[i].baseBattleWorldX=x;
         else {
-            int node=a[1].startNode==22?13:31;
-            if(!SetPresentationActor(i,{.actorId=Dq9ActorId(ref(i)),.startNode=uint8_t(node),.goalNode=uint8_t(node),
-                .movementEnabled=true,.worldX=5320,.worldZ=node==13?-27648:-9216,
+            // The summon enters at node 13 *before* the whole roster is
+            // recentered. The same cell can consequently end up at 12..14
+            // or 30..32, and its presence can change the shift itself.
+            constexpr uint8_t node=13;
+            constexpr auto world=dq9::freecam::detail::kPresentationNodePositions[node];
+            if(!SetPresentationActor(i,{.actorId=Dq9ActorId(ref(i)),.startNode=node,
+                .movementEnabled=true,.worldX=world.x,.worldZ=world.z,
                 .battleWorldKnown=true,.battleWorldX=x,.battleWorldY=204,.battleWorldZ=-10240,.battleRadius=3276,
                 .baseBattleWorldKnown=true,.baseBattleWorldX=x,.baseBattleWorldY=204,.baseBattleWorldZ=-10240}))return false;
             if(!SetMonsterMembershipProfile(i,0x13)||!SetMonsterPresentationMetadata(i,0x13))return false;
@@ -99,12 +103,12 @@ struct Turn {
         }
         skip(0x2156874);return B::ATTACK_ENEMY;
     }
-    void record(int i,int id,int t,int damage,int before,bool crit=false,bool miss=false) {
+    void record(int i,int id,int t,int damage,int before,bool crit=false,bool miss=false,bool instantDeath=false) {
         // Same event boundary as the full log, without allocating HP/MP snapshots
         // for speculative turns. IDs are < 256 and damage fits in 16 bits.
         cam.events[cam.records++]=(uint32_t(i)<<24)|(uint32_t(id)<<16)|uint32_t(damage);
         if(!log)return;
-        BattleRecord r{s.turn+1,i,id,t,damage,before,pos(),crit,miss};
+        BattleRecord r{s.turn+1,i,id,t,damage,before,pos(),crit,miss,instantDeath};
         for(int j=0;j<s.count;j++){r.hp[j]=s.players[j].hp;r.mp[j]=s.players[j].mp;}
         log->records.push_back(r);
     }
@@ -175,7 +179,7 @@ struct Turn {
                 skip(0x2158ac4);skip(0x21e54fc);
             }
             anyCrit|=crit;
-            record(0,id,t,dmg,before,crit,miss);before=pos();
+            record(0,id,t,dmg,before,crit,miss,fatal);before=pos();
         }
         if(anyCrit)for(int j=1;j<s.count;j++)if(s.players[j].alive())rage();
         s.tension=0;charge(0,true);
@@ -183,15 +187,15 @@ struct Turn {
     void act(int i,B::Command cmd){
         auto& p=s.players[i];int before=pos(),t=0;
         int id=i?select(i,t):cmd.action;
+        // A faster hit can wake a hero who had no queued command. There
+        // is then no action record and no 02159b10 draw for the hero.
+        if(!i&&!s.sleep&&(id==B::TURN_SKIPPED||id==B::SLEEPING||id==B::CURE_SLEEPING))return;
         const int wake=roll(0x2159b10);
         if(!i){
             if(s.sleep){
                 constexpr int pct[]={0,0,38,63,88,100};
                 if(wake<pct[s.sleep]){s.sleep=0;id=B::CURE_SLEEPING;}
                 else{id=B::SLEEPING;++s.sleep;}
-            }else if(id==B::TURN_SKIPPED||id==B::SLEEPING||id==B::CURE_SLEEPING){
-                // Woken by a faster enemy, no command was queued.
-                return;
             }else if(id!=B::DEFENCE&&id!=B::PSYCHE_UP_ALLY){
                 t=cmd.target<1?first(s):cmd.target;
             }
@@ -340,7 +344,8 @@ bool B::CompleteCamera(State& s,const CameraContinuation& cam,int slot,bool flag
     if(slot>=s.cameraRuntime.presentationActorCount)return false;
     camera::SetBranchChoice(slot,flag);camera::BindRuntimeState(&s.cameraRuntime);
     camera::Main(&s.position,cam.actions.data(),cam.actors.data(),cam.targets.data(),cam.childCounts.data(),cam.childIds.data(),cam.count,&s.nowState,false,false,trace);
-    const bool ok=!camera::BranchPending()&&(cam.joined<0||spawnCamera(cam.joined));
+    const bool ok=!camera::BranchPending()&&(cam.joined<0||spawnCamera(cam.joined))
+        &&ApplyTurnEndGlobalPresentationRecenter();
     camera::UnbindRuntimeState();if(ok)++s.turn;return ok;
 }
 bool B::StepBattle(State& s,Command c,BattleResult* r,bool trace){
