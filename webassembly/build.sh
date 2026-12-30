@@ -67,7 +67,6 @@ SRC_FILES=(
 EMCC_FLAGS=(
   -std=c++20
   -O3
-  -pthread
   -sALLOW_MEMORY_GROWTH=1
   -sMAXIMUM_MEMORY=2GB
   -sENVIRONMENT=worker,web
@@ -78,7 +77,6 @@ EMCC_FLAGS=(
 
   -sWASM_ASYNC_COMPILATION=0
   -sSINGLE_FILE=1
-  -sPTHREAD_POOL_SIZE=8
   -sSTACK_SIZE=512000
 
   "-sEXPORTED_FUNCTIONS=['_wasm_prepare_input','_wasm_get_last_error','_wasm_bruteforce_range','_wasm_get_turn_processed','_wasm_get_found_seeds','_wasm_get_found_turn','_wasm_get_input_turns','_wasm_search_dump']"
