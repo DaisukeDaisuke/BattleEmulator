@@ -161,14 +161,15 @@ const VisionNew = (() => {
         metaru:      ['メタルスライム',       96, .60, .51, .53, .49], // Same floor as Panderm.
         metalBros:   ['メタルブラザーズ',     80, .55, .30, .53, .48],
         liquidMetal: ['はぐれメタル',        127, .51, .54, .54, .49],
-        // Entrance-only scenes for timed story encounters with normal battle music.
         killerArmor: ['キラーアーマー',      100, .55, .51, .55, .51],
+        // Entrance-only scenes for timed story encounters with normal battle music.
         naitoritti:  ['ナイトリッチ',        100, .55, .51, .55, .51],
         wingDevil:   ['ウィングデビル',      100, .55, .51, .55, .51],
         early:       ['メラゴースト',        176, .48, .68, .53, .56], // 00:27, cyan tiles
         gerunikku2:  ['ゲルニック将軍',      163, .47, .58, .54, .51]
     };
     function sceneForBranch(branch) {
+        if (branch === 'kira_ama_new_arugo') return battleThresholds.killerArmor;
         const key = typeof branch==='string' ? branch.split('_')[0] : '';
         return Object.hasOwn(battleThresholds,key) ? battleThresholds[key] : null;
     }
@@ -459,7 +460,7 @@ const VisionNew = (() => {
                 anchors.set(x,(anchors.get(x)||0)+1);
             }
             const at=(x,i)=>dict.nearest(cols,x,inkAt(cols,x),[i])?.iou || 0;
-            const grouped=left=>left>=24 && prefixes.some(([a,b])=>at(left-24,a)>.7 && at(left-12,b)>.7);
+            const grouped=left=>left>=24 && prefixes.find(([a,b])=>at(left-24,a)>.7 && at(left-12,b)>.7);
             for (const [x,votes] of anchors) {
                 if (votes<3 || x<12 || x+69>cols.length) continue;
                 const fit=suffix.map((i,j)=>at(x+offsets[j],i));
@@ -489,9 +490,9 @@ const VisionNew = (() => {
                     left=col;
                 }
                 if (!valid || !value || /^0\d/.test(value)) continue;
-                const sum=grouped(left);
-                if (!sum && left>=12 && inkAt(cols,left-12)>2) continue;
-                return {value:Number(value),sum,left,x};
+                const prefix=grouped(left);
+                if (!prefix && left>=12 && inkAt(cols,left-12)>2) continue;
+                return {value:Number(value),sum:!!prefix,average:!!prefix && prefix!==total,left,x};
             }
             return null;
         };
@@ -591,7 +592,7 @@ const VisionNew = (() => {
         return (rows,time)=>{
             const candidates=rows.filter(r=>r.damage);
             const hit=candidates.length===1 ? candidates[0] : null;
-            const key=hit ? [hit.y,hit.damage.sum,hit.damage.value].join(':') : '';
+            const key=hit ? [hit.y,hit.damage.sum,hit.damage.average,hit.damage.value].join(':') : '';
             if (!key || key!==lastKey || time<lastTime || time-lastTime>.35) hits=0;
             if (key && (time!==lastTime || key!==lastKey)) hits++;
             lastTime=time;
@@ -1250,6 +1251,97 @@ const VisionNew = (() => {
         }
     });
 
+    // The event starts with one enemy. Called Cureslimes keep their letters,
+    // but the emulator reuses the first vacant slot, not the next letter.
+    const armorTargets = [null, 'キラーアーマー', ...Array.from({length:7}, (_,i)=>`増援${i+1}`)];
+    const armorCues = [
+        ['ラリホーマを',196], ['なかまをよんだ',197], ['やいばくだき',198], ['ベホマを',199],
+        ['さみだれづき',34], ['しっぷうのごとく',44], ['ねらいすました突き',45], ['ちからをためた',62],
+        ['けものづき',69], ['きゅうしょづき',70], ['ザキを',71], ['ザラキを',72]
+    ];
+    registerBoss('kira_ama_new_arugo', {
+        bossName: battleThresholds.killerArmor[0], groupBattle:true,
+        phrases: [...armorCues.map(([cue])=>cue), 'ベホマスライム', 'みとれている', 'にはきかなかった',
+            'のいきのねをとめた', 'ダメージをあたえられない', 'をたおした'],
+        turnActions: {enemyOdd:1, enemyEven:1, ally:1},
+        actions: {
+            1:   {names:{ja:'攻撃（敵）'}, ally:false, damage:true},
+            21:  {names:{ja:'みとれる'}, ally:false, damage:false},
+            196: {names:{ja:'ラリホーマ'}, ally:false, damage:false},
+            197: {names:{ja:'ベホマスライム呼び'}, ally:false, damage:false},
+            198: {names:{ja:'やいばくだき'}, ally:false, damage:true},
+            199: {names:{ja:'ベホマ'}, ally:false, damage:false},
+            25:  {names:{ja:'攻撃（あ）'}, ally:true, damage:true, targetNames:armorTargets},
+            27:  defendAction,
+            34:  {names:{ja:'さみだれづき（合計）'}, ally:true, damage:'total', allowSingle:true, averageId:1035},
+            1035:{names:{ja:'さみだれづき（平均）'}, ally:true, damage:'total', commandId:34},
+            44:  {names:{ja:'しっぷうづき'}, ally:true, damage:true, targetNames:armorTargets},
+            45:  {names:{ja:'一閃づき'}, ally:true, damage:true, targetNames:armorTargets},
+            62:  {names:{ja:'ためる'}, ally:true, damage:false},
+            69:  {names:{ja:'けものづき'}, ally:true, damage:true, targetNames:armorTargets},
+            70:  {names:{ja:'きゅうしょづき'}, ally:true, damage:true, targetNames:armorTargets},
+            1070:{names:{ja:'きゅうしょづき（即死）'}, ally:true, damage:false, targetNames:armorTargets, commandId:70, replaces:70},
+            71:  {names:{ja:'ザキ'}, ally:true, damage:false, targetNames:armorTargets},
+            72:  {names:{ja:'ザラキ'}, ally:true, damage:false, targetNames:armorTargets}
+        },
+        actionFor(text) {
+            // A hole between the two rows can be completed as a second の.
+            text = text.replace(/^[□ー―…。]+(?=あの)/, '').replace(/^あの[の□](?=こうげき)/,'あの');
+            if (allyHit[2].test(text)) return 25;
+            if (defendCue.test(text)) return 27;
+            if (!text.startsWith('あ') && enemyHit[2].test(text)) return 1;
+            if (/はあに[み果見□]とれている/.test(text)) return 21;
+            return armorCues.find(([cue])=>text.includes(cue))?.[1] ?? null;
+        },
+        setup({register, submit, guard, getBattleState, finishBattle}) {
+            const slots = new Map([['キラーアーマー',1]]);
+            const nameOf = name => name === 'ベホマスライム' ? name+'Ａ' : name;
+            register(text => {
+                const joined = /^(ベホマスライム[Ａ-Ｇ]?)があらわれた/.exec(text);
+                if (joined && !slots.has(nameOf(joined[1]))) {
+                    const used = new Set(slots.values());
+                    let slot = 2;
+                    while (used.has(slot)) slot++;
+                    slots.set(nameOf(joined[1]),slot);
+                }
+                const kill = /^(キラーアーマー|ベホマスライム[Ａ-Ｇ]?)(をたおした|のいきのねをとめた)/.exec(text);
+                if (kill) {
+                    const last = getBattleState?.().history.at(-1);
+                    if (kill[2] === 'のいきのねをとめた' && last?.actionId === 70 && last.damage < 0) submit(1070);
+                    slots.delete(nameOf(kill[1]));
+                    if (!slots.size) finishBattle();
+                }
+                if (/ミス！.*ダメージをあたえられない/.test(text)) return guard();
+                const id = this.actionFor(text);
+                if (id != null) submit(id);
+            });
+            return {targetFor(text) {
+                const result = /^(?:ミス！)?(キラーアーマー|ベホマスライム[Ａ-Ｇ]?)(?:に|のいきのね|は.*(?:ひらりと|はじきかえした))/.exec(text);
+                return result && slots.get(nameOf(result[1]));
+            }};
+        },
+        encode(history, h='?', m='?', s='?') {
+            const enemies = [], hero = [], damages = [], sources = [];
+            for (const {actionId, damage, target} of history) {
+                const action = this.actions[actionId];
+                if (!action || (action.targetNames && !action.targetNames[target]) ||
+                    (action.damage && (!Number.isInteger(damage) || damage < 0))) break;
+                const id = action.commandId ?? actionId;
+                if (!action.ally) enemies.push(id);
+                else hero.push(target > 1 ? `${id}:${target}` : id);
+                // The message reports a total or per-recipient average, not
+                // individual thrusts. Instant death hides the damage entirely.
+                if (action.damage || actionId === 1070) {
+                    damages.push(actionId === 1070 ? 0 : damage);
+                    sources.push(actionId === 34 ? 1034 : actionId);
+                }
+            }
+            if (!hero.length || (!enemies.length && !damages.length)) return '';
+            const input = `${h} ${m} ${s} ${enemies.join(' ')}-${hero.join(' ')}-${damages.join(' ')}`;
+            return sources.length ? `${input}-${sources.join(' ')}-` : input;
+        }
+    });
+
     const metaruCues = [
         ['メタルスライムはメラを',197], ['メタルスライムはにげだした',195],
         ['あはメタル斬り',196], ['あはドラゴン斬り',59], ['あはホイミを',26],
@@ -1691,7 +1783,7 @@ const VisionNew = (() => {
                 damageRetries.push(recognizer(dict, {...options, dy:.5}));
             }
         }
-        let registry, numeric, previous, lastTime, shown, candidate, matches, text, lastAction, lastActionAt, defeated;
+        let registry, battleRules, numeric, previous, lastTime, shown, candidate, matches, text, lastAction, lastActionAt, defeated;
         let phrases, lastRaw, healing;
         const hit = (slot, file) => { matches[slot] = {slot, file, score:1}; };
         function resetRules() {
@@ -1715,8 +1807,8 @@ const VisionNew = (() => {
                 candidate = {kind:'action', actionId:id, score:1, detail:text};
             });
             const guard = (file = 'guard.png') => hit('main', file);
-            if (profile) profile.setup({...registry, guard, getBattleState, finishBattle:() => { defeated = true; }});
-            else if (mode === 'bilyouma') bilyouma({...registry, guard});
+            battleRules = profile?.setup({...registry, guard, getBattleState, finishBattle:() => { defeated = true; }});
+            if (!profile && mode === 'bilyouma') bilyouma({...registry, guard});
         }
         function reset() {
             layout = null;
@@ -1780,12 +1872,13 @@ const VisionNew = (() => {
             if (stable && !defeated && key !== shown) {
                 shown = key;
                 if (text && !candidate) {
+                    // A result can name a reinforcement even on a shield block or miss.
+                    const target = battleRules?.targetFor?.(text) ?? profile?.spellTargetFor?.(text);
+                    if (target) matches.spellTarget = target;
                     if (guarded) {
                         hit('main',text.includes('ひらりと') ? 'mikawasi.png' : 'guard.png');
                         if (counter) matches.main.counter = true;
                     } else {
-                        const target = profile?.spellTargetFor?.(text);
-                        if (target) matches.spellTarget = target;
                         registry.dispatch(text);
                     }
                     // A few corrupt frames in the middle of こうげき are not

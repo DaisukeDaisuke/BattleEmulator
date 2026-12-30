@@ -987,7 +987,7 @@
 
     function handlePendingDamages(matches, damageReadings, nextActionDetected) {
         const entry = state.history.at(-1);
-        // Only the current spell can acquire a target. A later result for a
+        // Only the current action can acquire a target. A later result for a
         // covering escort must not overwrite the original selection.
         if (matches.spellTarget && entry && !entry.target && getActionDefinition(entry.actionId)?.targetNames) {
             entry.target = matches.spellTarget;
@@ -1017,6 +1017,7 @@
         clearPendingDamageConfirmation("damage1");
         clearPendingDamageConfirmation("damage2");
         if (!guarded && reading.target) entry.target = reading.target;
+        if (!guarded && reading.average && action.averageId) entry.actionId = action.averageId;
         resolvePendingDamage(ref, guarded ? 0 : reading.value);
     }
 

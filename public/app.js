@@ -1847,8 +1847,10 @@ window.requestVisionSearch = (command, target) => {
 
 function displayedTable(branch, seed, output) {
     const hasRows = /^turn\b[^\n]*\baAct\b/m.test(output);
-    if (branch !== "gerunikku1_new_arugo") return hasRows ? {seed, complete: true} : null;
-    // Gernick can show a common move and branches even without any future rows.
+    if (branch !== "gerunikku1_new_arugo" && branch !== "kira_ama_new_arugo") {
+        return hasRows ? {seed, complete: true} : null;
+    }
+    // A common move and branches can appear even without any future rows.
     const complete = /^SEARCH_STATUS complete$/m.test(output);
     return complete || hasRows || /^T\d+ 共通手:/m.test(output) ? {seed, complete} : null;
 }
