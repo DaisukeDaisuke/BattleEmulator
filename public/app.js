@@ -93,7 +93,7 @@ const state = {
     theme: document.documentElement.dataset.theme || "lightSepia",
     emulatorStatusKey: "idle",
     seedStatus: {text: "waiting"},
-    preload: localStorage.getItem("dq9Preload") === "1",
+    preload: localStorage.getItem("dq9Preload") !== "0",
     offsetSeconds: DEFAULT_OFFSET_SECONDS,
     searchRangeSeconds: DEFAULT_SEARCH_RANGE_SECONDS,
     preloadQueue: Promise.resolve(),
