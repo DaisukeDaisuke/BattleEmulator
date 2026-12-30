@@ -1,5 +1,5 @@
-[![DQIX Battle Emulator](./image/dark-card.svg#gh-dark-mode-only)][demo]
-[![DQIX Battle Emulator](./image/light-card.svg#gh-light-mode-only)][demo]
+![DQIX Battle Emulator](./image/dark-card.svg#gh-dark-mode-only)
+![DQIX Battle Emulator](./image/light-card.svg#gh-light-mode-only)
 
 [demo]: https://daisukedaisuke.github.io/BattleEmulator/?emu=isilyudaru_v6&offset=15&range=2&input=0+2+23+a16+10+a16+11+a16+11+a16+h32+y+11+a16
 
