@@ -108,73 +108,139 @@ It is also important **not to stop at the first matching seed**. A short observa
 
 ### Can we avoid searching most of those one million seeds?
 
-Yes, if the timing assumption is valid.
+Yes! Why search every tick when the game reads the timer at almost the same point in every frame?
 
-The Nintendo DS display frame contains 355 × 263 × 6 clock cycles. In units of the battle timer, one frame is therefore
+The Nintendo DS display requires 355 × 263 × 6 clock cycles per frame. Our battle timer is clocked at 1/64 of the system clock:
 
 ```math
-P = \frac{355 \cdot 263 \cdot 6}{64}
-  = \frac{280095}{32}
-  = 8752.96875
+f_{\mathrm{timer}}=\frac{33,513,982}{64}=523,655.96875\ \mathrm{ticks/s}
 ```
 
-If the game reads the timer at a consistent point in the frame, the difference between two battle seeds acquired during the same game session should be close to an integer multiple of this period.
+```math
+T_{\mathrm{frame}}=\frac{355\cdot263\cdot6}{33,513,982}
+                 \simeq0.016715\ \mathrm{s}
+```
 
-Rounding the period to 8753 is a tempting mistake. The error is only 0.03125 ticks per frame, but after 1024 frames it becomes 32 ticks, which is already as large as the radius of our initial phase window.
+```math
+P=f_{\mathrm{timer}}T_{\mathrm{frame}}
+ =\frac{560190}{64}=\frac{280095}{32}=8752.96875\ \mathrm{ticks}
+```
 
-The implementation instead multiplies the seed by 32 and works with the exact integer period 280095.
+If we simply round $P$ to 8753, we introduce the following error after $n$ frames:
 
-The first search uses a window centered at -40 ticks relative to each frame boundary, with a radius of 32 ticks. These two offsets are empirical parameters, **not mathematical consequences of the hardware clock**. Once a reference seed has been found during the same session, a relative window of ±24 ticks can be used. The automatic timer can also check the estimated frame and its immediate neighbors first: at most 195 integer candidates across the three ±32-tick windows.
+```math
+\epsilon(n)=n\left(8753-\frac{280095}{32}\right)=\frac{n}{32}
+```
 
-| Morag demo, 4 Web Workers | Candidates | Seed search | Result |
-|---|---:|---:|---|
-| Full 2-second interval | 1,047,311 | 39 ms | `0x3fdbb27` |
-| Initial phase windows | 7,684 | 3 ms | `0x3fdbb27` |
+Already after 1024 frames (~17 seconds), we have drifted by 32 ticks! Instead of accumulating this error, we work with $32S$ and the *integer* period 280095. The signed distance of a seed from the nearest frame boundary is
 
-This is a reduction in candidates by a factor of about 136, not a 136-fold increase in CPU speed.
+```math
+\phi(S)=\frac{(32S+140047)\bmod280095-140047}{32}
+```
 
-However, the Ragin' Contagion demo has seed `0xa467660`, whose signed phase is +264.46875 ticks. It lies outside the initial window. A phase-filtered search can miss the correct seed, and a unique result within the window does not prove uniqueness in the full interval.
+On the first encounter, we search the experimentally determined interval centered at −40 ticks with a radius of 32 ticks:
 
-[Implementation in app.js](./public/app.js#L1437-L1480) · [Search and fallback](./public/app.js#L1893-L2026)
+```math
+-72\leq\phi(S)\leq-8
+```
+
+```math
+\frac{N_{\mathrm{phase}}}{N_{\mathrm{full}}}
+ \simeq\frac{65}{8752.96875}\simeq\frac{1}{135}
+```
+
+But the fun starts with the **second battle**. We now have the exact reference seed $S_0$! We can search around $S_0+kP$ (±24 ticks) instead of assuming the initial phase of the timer.
+
+Can we eliminate the unknown integer $k$ as well? **Yes!** We use an external timer (the browser's monotonic clock, with battle-BGM detection or manual timing) to measure the elapsed time between encounters. Let $\Delta t$ be the timer difference in microseconds.
+
+```math
+\hat{k}=\operatorname{round}\left(\frac{\Delta t\cdot33,513,982}{10^6\cdot560190}\right)
+```
+
+Instead of testing every frame, predict the three centers corresponding to $\hat{k}-1,\hat{k},\hat{k}+1$:
+
+```math
+C_j=S_0+\operatorname{round}\left(\frac{(\hat{k}+j)\cdot280095}{32}\right),
+\qquad j\in\{-1,0,1\}
+```
+
+```math
+\mathcal{S}=\bigcup_{j=-1}^{1}\{C_j-32,\ldots,C_j+32\}
+```
+
+```math
+|\mathcal{S}|=3(2\cdot32+1)=195
+```
+
+```math
+\frac{N_{\mathrm{full}}(1\ \mathrm{s})}{|\mathcal{S}|}
+=\frac{523655.96875}{195}\simeq2685\approx3000
+```
+
+**We have reduced the search space to roughly 1/3000 of a one-second unfiltered search, without optimizing a single instruction of the C++ emulator.** A 2-second interval starts at roughly one million candidates; the same prediction still needs only 195.
+
+Phase identification relies on the timing of an actual DS. DeSmuME does not implement these timers correctly for this purpose, so for emulator-generated observations we must brute-force the time interval instead. Some of the hard-coded seeds in the battle branches have offsets of 200–2000 ticks from the frame boundary: a clear signature of emulator-derived samples in this project. For example, the Ragin' Contagion demo seed `0xa467660` has $\phi(S)=+264.46875$, far outside the hardware window. Turn phase filtering off for that demo!
+
+[Timer and phase implementation](./public/app.js#L1313-L1480) · [External timing and search](./public/app.js#L1893-L2026)
 
 ### Why do we use brute force instead of a rainbow table?
 
-The actual battle RNG is a 64-bit linear congruential generator (LCG), but the seed identification problem is not simply inverting one LCG output.
+What if we calculate all the answers in advance?
 
-What the player observes is a damage value or an enemy action. A large range of random values can produce the same observation. The next observation depends on the command selected, the current battle state, and the number of random values consumed along the way.
+A seed alone isn't an answer: the observations depend on which commands the player chooses, whether the hero moves first, how many random values each action consumes, and so on. Even if we stored just eight bytes per seed, one day's worth of timer values would be
 
-A lookup table built around one particular action sequence would be of limited use when the player takes a different route. It would also need to be regenerated whenever a mistake in the battle implementation is corrected.
+```math
+523655.96875\cdot86400\cdot8
+=361,951,005,600\ \mathrm{bytes}\simeq362\ \mathrm{GB}
+```
 
-Even direct indexing by time gives hundreds of thousands of seed candidates per second. If each candidate requires just 8 bytes, storing a day's worth would already approach 362 GB before storing any observation or action information. The LCG itself is cheap enough to regenerate; storing a large table is not automatically an optimization.
+Before storing a single damage value! Suppose our desktop has 128 GB of RAM and an SSD capable of 6 GB/s sequential reads. We can't fit this table in RAM, and simply reading the whole table from the SSD would take
 
-Direct enumeration with early exits is a simple, maintainable baseline against which more elaborate indexing methods should be measured.
+```math
+\frac{362\ \mathrm{GB}}{6\ \mathrm{GB/s}}\simeq60\ \mathrm{s}
+```
+
+What about the CPU? At 5 GHz, a battle-emulator turn taking **0.04 μs** costs around 200 clock cycles. Instead of loading a huge table, we generate the random values, execute the battle, and immediately discard the seed if it doesn't reproduce our observations. At that illustrative rate, one second's worth of seeds (assuming one processed turn per seed) costs
+
+```math
+523655.96875\cdot0.04\ \mathrm{\mu s}\simeq21\ \mathrm{ms}
+```
+
+That looks considerably more attractive than the rainbow table, doesn't it? :)
+
+Of course a time-indexed lookup could read only the relevant slice, rather than the full 362 GB. But a slice of seeds alone tells us nothing we cannot generate by counting, and precomputed answers would need to distinguish the player's action sequences as well. The interesting computation is the battle simulation itself. See the actual throughput of the current implementation in [Benchmark](#benchmark).
 
 ### Why do the BruteForcer and Searcher have different RNG implementations?
 
-The BruteForcer changes the seed for every candidate. Most candidates are rejected before the end of the observed battle. Precomputing thousands of random values for each seed would waste time and memory.
+Actually, they do not even execute the same version of the battle! Take a look at [BattleEmulator.cpp](https://github.com/DaisukeDaisuke/BattleEmulator/blob/bilyouma_new_arugo/BattleEmulator.cpp) rather than just the random number generator.
 
-The Searcher, on the other hand, repeatedly visits random positions belonging to the same seed. Its branches may go back to the same random number hundreds or thousands of times.
+In the BruteForcer, for each seed we copy the initial players, initialize the RNG cursor to 1 and the battle state to 0, and call `BattleEmulator::Main` with the observed commands and damage array. In matching mode (nonnegative `mode`) we do not construct a `BattleResult`. When the next action or damage disagrees with the observation, we return immediately. We also stop once the observations are exhausted, even in the middle of a turn. We don't care about the remaining battle for this seed.
 
-The [Ragin' Contagion RNG][lcg-h] therefore has two modes:
+The Searcher cannot stop in the middle of a turn. Each candidate command leads to a *new state* that becomes the input to the next search expansion. In recording mode (`mode = -1`) the emulator runs the whole turn including camera and end-of-turn processing, records actions, HP, MP, buffs, initiative, charge, etc., and advances the RNG cursor and internal state. Each child receives a copy of the parent's state; the one-turn transition log also supplies the increment to `BattleResult.position` (the optimization cost). There is a third mode (`-2`) for a full simulation without either observation matching or recording.
 
-- For seed enumeration, generate the requested value on demand. Skipped positions can be advanced without constructing the intervening samples.
-- For tactical search, precompute a table of random values and frequently used floating-point transformations. Search branches carry a random position and can reuse the same table.
+| | BruteForcer | Searcher |
+|---|---|---|
+| Seed | Changes for each candidate | Fixed |
+| Input | Observed commands/damage | Parent state + candidate command |
+| Execution | Stop on first mismatch or end of observation | Complete transition |
+| Output | Match/no match | State, recorded events and cost |
+| RNG | Generate only as requested | Precompute and reuse the sequence |
 
-The jump-ahead operation is also interesting. One LCG step is an affine transformation
+Why precompute the RNG only for the Searcher? Because thousands of different branches keep returning to the same positions in the same C table. For seed matching we rarely need enough of any one table to justify constructing it in the first place.
+
+Even in the streaming implementation, we don't have to generate every random value between two requested positions. An LCG step is an affine map
 
 ```math
-f(x) = ax + c \pmod{2^{64}}
+f(x)=ax+c\pmod{2^{64}}
 ```
-
-Repeated application can be expressed as another affine transformation. In particular,
 
 ```math
-f^2(x) = a^2x + c(a+1) \pmod{2^{64}}
+f^2(x)=a^2x+c(a+1)\pmod{2^{64}}
 ```
 
-Squaring and composing these transformations makes it possible to advance by n steps in O(log n) rather than O(n). The use of unsigned 64-bit arithmetic supplies the required modular overflow behavior.
+Composing these maps by repeated squaring advances $n$ steps in $O(\log n)$; the unsigned 64-bit overflow gives us the modular arithmetic for free.
 
-[Jump-ahead implementation][lcg-cpp]
+[BruteForceMainLoop](https://github.com/DaisukeDaisuke/BattleEmulator/blob/bilyouma_new_arugo/main.cpp#L873-L899) · [One-turn search transition](https://github.com/DaisukeDaisuke/BattleEmulator/blob/bilyouma_new_arugo/BilyoumaSearch.cpp#L157-L171) · [RNG implementation][lcg-cpp]
 
 ### Why does a tiny floating-point error matter?
 
@@ -213,153 +279,115 @@ The current [RandomScale.h][random-scale] in the Ragin' Contagion branch contain
 
 For example, the 2-way choice reduces to a comparison against a compile-time threshold. The 100-way case uses 99 precomputed boundaries. This is much more interesting than simply replacing division with a bit shift: precision and speed are being optimized together.
 
-The existence of this implementation does not imply that all battle branches have been migrated to it.
+### If the game already displays damage, why does brute force simulate the battle from the beginning?
 
-### Why not simply use the damage displayed by the game?
+The damage value is the *result* of the computation, not the input to the random number generator.
 
-Because the screen is not a complete representation of the battle state.
+Suppose the first observation is an enemy's damage of 23. Before the game gets to the damage calculation, it may already have rolled for action selection, initiative, evasion, critical hits and camera processing. The next action depends on the result of all the previous actions, including whether someone died, whether an effect was applied, and how far we moved through the C table.
 
-Suppose a multi-target attack deals a total of 46 damage to the first enemy and 122 to the second. In the relevant multi-hit display rule, the game reports
+We therefore start with the actual initial state and test each observation as it happens. The first wrong action or damage eliminates the candidate; we don't have to wait until the end of the battle.
+
+Here is a particularly interesting example from Gernick (ゲルニック将軍). Suppose Multithrust deals 46 damage to an armored enemy and 122 to Gernick. The number displayed by the game is
 
 ```math
 \frac{46+122}{2}=84
 ```
 
-The displayed value is the average over damaged enemies, not an average over individual hits.
+The emulator needs to compare 84 against the observation, while subtracting **46 and 122** from the two enemies' individual HP. Subtracting 84 from both would give us the correct display and the wrong battle!
 
-An emulator that subtracts 84 HP from both enemies would reproduce the displayed number perfectly while simulating the wrong battle. An enemy could die at the wrong time and cause all subsequent action selection and RNG consumption to diverge.
+[See Gernick's HP updates and display calculation](https://github.com/DaisukeDaisuke/BattleEmulator/blob/gerunikku1_new_arugo/BattleEmulator.cpp#L1222-L1244)
 
-The emulator must update each enemy's actual HP independently and calculate the displayed value separately.
+### Why does the optimizer keep changing the hero's equipment?
 
-[See the Gernick (ゲルニック将軍) implementation](https://github.com/DaisukeDaisuke/BattleEmulator/blob/gerunikku1_new_arugo/BattleEmulator.cpp#L1222-L1244)
+Because equipping a weapon is also a way of manipulating the RNG!
 
-### Why would an optimizer remove the hero's sword before defending?
+In the Lv8 Wight Knight battle, the hero has 57 attack with a sword and 28 without it. Even when defending, the game performs a damage calculation against the hero's own defense. Removing the sword can make that computation consume one fewer random number. We can equip it again on the next turn, but the random number position is now different.
 
-In the Lv8 Wight Knight configuration, the hero has 57 attack with the sword and 28 attack without it.
+Later battles take this much further. **We consider the weapon and the action together on every turn**, not just when defending. In the Erugiosu searcher we enumerate legal commands with the available equipment states (including bare hands and the Ganann weapon). The battle emulator changes equipment before executing the turn and recalculates the relevant attack/buff state. In Ganasadai's second form we can likewise try a spell, building tension, or other preparation with or without the spear, then equip it again when we need Multithrust.
 
-One would expect the attack stat to be irrelevant when defending. However, the defense processing includes a damage calculation against the hero's own defense. With the lower attack value, there are cases in which this computation consumes one fewer random number.
+If $A(s)$ is the set of available commands and $E(s)$ the set of available equipment configurations, the searcher's branching factor includes
 
-The hero can equip the sword again on the following turn, restoring the attack stat to 57. The random number position does not return to its previous value.
+```math
+\sum_{e\in E(s)} |A(s,e)|
+```
 
-This is why a battle optimizer cannot simply classify a command according to the amount of damage, healing, or defense it provides. The command also selects a path through the random number sequence. Two paths with the same HP and equipment may have completely different futures.
+Not simply $|A(s)|$. The hero's damage may be the same this turn, but a single different RNG consumption can completely change the next five turns. This is why we search equipment changes, rather than hard-code a rule such as "always equip the strongest weapon."
 
-[See the Wight Knight optimizer][knight-search]
+[Wight Knight example][knight-search] · [Erugiosu equipment/action expansion](https://github.com/DaisukeDaisuke/BattleEmulator/blob/erugiosu_new_arugo/ErugiosuSearch.cpp#L330-L356) · [Ganasadai's second form](https://github.com/DaisukeDaisuke/BattleEmulator/blob/ganasadai2_new_arugo/Ganasadai2Search.cpp#L407-L429)
 
 ## Optimization Algorithms
 
-### Is the shortest battle the battle with the fewest turns?
+### Does the search algorithm always return an optimal solution?
 
-Not necessarily.
+No! Once the seed is known, we have a **combinatorial optimization problem with the future already known**. It sounds easy until we count how many futures there are.
 
-If the hero kills the boss before the boss acts, the battle can end with one fewer enemy action even though the number of turns is the same.
+Suppose we have only ten legal choices on each turn. After 15 turns, the number of possible complete action sequences is
 
-The [ゴレオン将軍 searcher][goreon-search] compares the number of recorded action events first, and then the number of equipment changes. Ragin' Contagion also compares cursor movement after its first two cost components.
-
-In other battles, survival at the end of the fight is not sufficient. The first form of Ganasadai, for example, [requires at least 200 HP and 6 MP](https://github.com/DaisukeDaisuke/BattleEmulator/blob/ganasadai1_new_arugo/GanasadaiSearch.h#L39-L47) at victory. A finish with 199 HP is not a solution to that search problem, even if all enemies are dead.
-
-Mechanically the battles have much in common. Mathematically, the optimization objectives and constraints can be quite different.
-
-### A* vs. brute force + beam search
-
-The original battle emulators went through several generations of search algorithms.
-
-| Version | Algorithm | Development history |
-|:--:|---|---|
-| v2 🦍 | Best-first search | An early implementation, retained in older branches |
-| v4 🔍 | A* | Improved search, but expensive to port and maintain |
-| v6 🔍⚡ | Enhanced A* | A reworked A*-based implementation |
-| v7 💥🐎 | First five turns brute force + beam search | Abandoned after losing to v6 in the original comparison |
-
-The old [Ragin' Contagion README][legacy-readme] recorded an important result: v7 could execute turns very quickly, but still produced worse tactical search results than v6.
-
-It is easy to mistake a fast state transition for a fast optimizer. Imagine that one algorithm evaluates twice as many states per second but spends most of its time investigating useless paths. An algorithm with more expensive state expansion can win if it investigates the right part of the search space.
-
-The useful metric is not only turns per second, but also the quality of the best verified solution found within the available time.
-
-### Why use beam search again if v7 failed?
-
-The problem with a conventional beam search is that weak-looking partial solutions are discarded before we know how good they will become.
-
-In a randomized battle, a path that dealt little damage in the last turn may lead to a critical hit or an important special-charge opportunity in a later turn. A path that dealt excellent damage might instead lead to an unavoidable death.
-
-Modern Ragin' Contagion search uses a different combination of techniques. The current [SearchRequest][panderm-entry] invokes the dedicated searcher with a 1500 ms budget and limits the search horizon to the observed prefix plus 25 turns (also subject to the searcher's overall limit).
-
-The selected configuration starts at beam width 32, expands the width by a factor of four, alternates with a damage-focused configuration, and repairs the tail of an existing winning sequence. The code preserves many alternative configurations to compare the effect of each heuristic.
-
-A simplified view of the current strategy (all passes share the same time budget):
-
-```mermaid
-flowchart TD
-    A[Confirmed battle prefix] --> B[Beam width 32]
-    B --> C[Try suffix repair and damage-first pass]
-    C --> D{More widths and time?}
-    D -->|Yes| E[Multiply width by four]
-    E --> B
-    D -->|No| F[Grouped search if time remains]
-    F --> G[Return best verified winner, if any]
-    B -. Candidate wins .-> H[Full replay and incumbent update]
-    C -. Candidate wins .-> H
-    F -. Candidate wins .-> H
+```math
+10^{15}=1,000,000,000,000,000
 ```
 
-The normal beam reserves space for different phases of special charge, Acrobat Star and impaired states instead of allowing the global damage ranking to consume every slot. A later grouped search approximately distinguishes paths by RNG position, camera state, effect duration, status ailments, and remaining resources.
+Even at ten million simulated transitions per second (an extremely good search implementation!), the time needed just to visit that many leaves is
 
-The two modes have a fundamentally different treatment of state equality. The normal beam checks the semantic state after a hash match; two different states must not be discarded as duplicates merely because their hashes collide. The grouped search deliberately uses a lossy representation to preserve diversity at bounded cost. It is a heuristic, not exact duplicate elimination.
+```math
+\frac{10^{15}}{10^7}=100,000,000\ \mathrm{s}\simeq3.17\ \mathrm{years}
+```
 
-Every accepted winning route is replayed from the original seed and initial state, including the actual observed prefix. It must reproduce the final state and the equipment-change count. Replay catches invalid routes; it cannot prove that the route is globally optimal.
+And in 1.5 seconds we can execute only 15 million transitions. Equipment changes multiply the choices further, and there are battles with more than 15 turns. We need something a little cleverer than a faster CPU!
 
-This is not evidence that beam search in general is superior to A*. It is evidence that the original v7 comparison should not be interpreted as a verdict on every possible beam-search design.
+What exactly do we minimize? **`BattleResult.position`**, the number of recorded action events, not the number of RNG calls or the number of turns. If both the hero and a two-action enemy normally act, defeating the enemy with the hero's first action on the last of $d$ turns costs only
 
-[Current Ragin' Contagion optimizer][panderm-search]
+```math
+3(d-1)+1
+```
 
-### Why is finding one winning route so valuable?
+rather than $3d$. The player also has to navigate equipment and command menus, so several searchers compare equipment changes and cursor movements as secondary costs. For the first form of Ganasadai, a valid winning route must also end with at least 200 HP and 6 MP: killing him with 199 HP is not a solution.
 
-In the [ゴレオン将軍 optimizer][goreon-search], a short initial beam search exists partly to provide an upper bound for another search.
+We use **GPT-6.3-astra to write a dedicated solver for each battle branch.** It is not one generic beam search that we keep hoping will work for every boss. The objective is to return a solution within the time available during a real run; in practice these solvers often find the optimum, even though their time-bounded search does not in general guarantee it.
 
-Suppose we find a verified solution costing U action events. We can discard a branch once it exceeds U events. A branch that can tie U may still be worth investigating if it can improve the secondary objective.
+Here are a few of the tricks in the current implementations:
 
-Now suppose an optimistic calculation says that a partial state needs at least L more events. If the events already performed plus L exceed U, the entire branch can be rejected.
+| Battle | What the solver actually does |
+|---|---|
+| [Wight Knight LV6/7](https://github.com/DaisukeDaisuke/BattleEmulator/blob/reokonn_lv8_new_arugo/ReokonnLv6Search.cpp) | Layered search preserving a Pareto frontier of healing items, MP and HP rather than merging states just because their RNG positions agree. |
+| [Wight Knight LV8](https://github.com/DaisukeDaisuke/BattleEmulator/blob/reokonn_lv8_new_arugo/ReokonnSearch.cpp) | Groups candidates by RNG position, compares resources, critical-hit opportunities and equipment changes, and reopens short segments of its winning route for improvement. |
+| [Ragin' Contagion][panderm-search] | Starts with a beam of width 32; increases width fourfold, uses a complementary damage-first search, and repairs the end of the best winner. It preserves paths with different charge, Acrobat Star and status durations even if their immediate damage is poor. |
+| [Goreon][goreon-search] | Finds an upper bound quickly, then uses optimistic remaining damage and action counts for branch-and-bound. |
+| [Ganasadai II](https://github.com/DaisukeDaisuke/BattleEmulator/blob/ganasadai2_new_arugo/Ganasadai2Search.cpp) | Alternates between grouping by RNG position and enemy rotation and merging genuinely identical states; searches both equipment choices and attack preparation. |
+| [Lleviathan rematch](https://github.com/DaisukeDaisuke/BattleEmulator/blob/nusisama2_new_arugo/NusisamaSearch.cpp) | Divides the beam between ten combinations of five tension levels and attack buffs, so an important healing or setup turn isn't discarded by a damage-only ranking. |
 
-The difficulty is constructing a lower bound that is useful without accidentally pruning the true optimum. Goreon's search estimates optimistic damage over the remaining actions, taking resource availability and attack preparation into account.
+The interesting part isn't what the algorithms are called. It is how we prevent an apparently weak state from being thrown away before it turns into a decisive critical hit! Every accepted tactical winner is replayed from the original seed and the original battle state. This gives us a usable route, rather than a prediction based on the internal score of a search node.
 
-The two searches therefore have different jobs:
-
-- A fast heuristic search supplies a good **upper bound** as soon as possible.
-- A bounded search uses that upper bound and optimistic estimates to eliminate unpromising branches while looking for a better solution.
-
-An early mediocre winner is still extremely useful. A proved lower bound and a verified upper bound that meet would be better still.
+See the [fresh tactical measurements](#benchmark) for what these solvers actually accomplish.
 
 ## Known Issues
 
-### A unique seed does not necessarily determine a unique future
+### Why doesn't a unique seed determine a unique future?
 
-The battle RNG is deterministic. The problem is that the screen does not reveal the entire state of the game.
+Here is a somewhat ridiculous reverse-engineering problem: **four bytes in an uninitialized stack row**.
 
-The camera can also consume random numbers. Different camera histories can produce identical visible battle observations while leaving different RNG positions or different internal camera states.
+In Gernick's camera code, the function at `021E1958` initializes an actor row at offsets +0, +1 and +8, but leaves **`row+4`** untouched. The functions at `021E05F0` and `021E08BC` place that row in the same stack area (caller SP − 0xB4). The routine at `021E2904` writes 1 into selected rows, and the HUD renderer leaves data in the same stack region, including the observed footprint
 
-In other words, even after finding a unique seed, the emulator may have several possible versions of the current battle state.
+```text
+[0x02392920, 0x02392920, 8, 15]
+```
 
-The [Gernick optimizer][gernick-search] chooses the first compatible history in a stable order as a reference for tactical search, rather than selecting whichever hidden history happens to have the best predicted outcome. Where several histories remain, it can offer a common command and wait for additional observations.
+The first two words are saved r7/r10 renderer-context pointers; 8 is the glyph width and 15 is a 4-bit drawing value. What does the camera function `021E2664` do with these old bytes? It checks whether `row+4 != 0` and, if so, forces movement to a presentation-grid candidate where the other branch would return early. Different camera movement can consume a different number of random values. Thus even with exactly the same seed, commands, and visible damage history, we can have different subsequent RNG positions. **It is the stale stack value that we have to account for, not another unknown RNG seed.**
 
-The [キラーアーマー battle][kira-search] takes a different approach: an AND/OR search over the remaining possibilities.
+We model the zero/nonzero branches when they are actually used. The Gernick optimizer keeps the first compatible history in a stable order as its reference (`[1]`); if the histories differ, it can give the player a common command and resolve the difference using the next visible result.
+
+Killer Armour takes it one step further: it searches a conditional strategy. The player chooses one command (OR), but every modeled observable result of that command must have a winning continuation (AND). Its objective is the worst branch cost, rather than the cost of the most convenient possible camera history.
 
 ```mermaid
 flowchart TD
-    R["Possible current states"] --> A["OR: choose a command"]
-    R --> B["OR: choose another command"]
-    A --> C["AND: visible outcome 1"]
-    A --> D["AND: visible outcome 2"]
-    C --> W1["Continue with strategy 1"]
-    D --> W2["Continue with strategy 2"]
+    R[Compatible camera histories] --> A[OR: select command]
+    A --> B[AND: observation 1]
+    A --> C[AND: observation 2]
+    B --> D[Winning continuation 1]
+    C --> E[Winning continuation 2]
 ```
 
-Choosing a command is an OR decision because the player controls it. The different possible observations are AND branches because the player cannot choose which hidden history actually happened.
-
-A tactical policy is accepted only when the represented branches are replayed and verified to win. The cost used to compare these policies is the worst cost among their branches. The repair procedure concentrates on the branches responsible for the current worst cost.
-
-Notice that this is no longer the problem of finding a single shortest sequence of actions. It is the problem of finding a conditional strategy under partial observability.
-
-This guarantee concerns the modeled candidate states and the emulator's rules, not every possible unmodeled behavior of the actual game. Camera and reinforcement placement still contain unresolved reverse-engineering problems.
+[Camera reverse engineering notes](https://github.com/DaisukeDaisuke/BattleEmulator/blob/gerunikku1_new_arugo/camera/requested.md) · [Gernick search][gernick-search] · [Killer Armour AND/OR search][kira-search]
 
 ### Why has a four-character party emulator not been developed?
 
@@ -369,101 +397,89 @@ A four-character party introduces the AI action selection system, coordinated at
 
 Some of these decisions affect RNG consumption. A perfect implementation of the damage formula is then insufficient to predict the next random position.
 
-Supporting several enemies or reinforcements in a solo fight is not equivalent to reproducing a four-character party. This is still a reverse-engineering problem as much as an optimization problem.
+Supporting several enemies or reinforcements in a solo fight is not equivalent to reproducing a four-character party. This is a reverse-engineering problem as much as an optimization problem.
 
 ### Other limitations
 
 - The キラーアーマー implementation uses observational approximations for reinforcement placement and weapon-dependent approach distances.
 - The Metal Slime configuration models a one-on-one fight. The hero's escape command models the failed escape that continues the battle.
-- The initial phase window is empirical and may exclude a true seed.
+- Phase filtering is for real hardware; use an unfiltered search for DeSmuME observations.
 - A search that reaches its time, expansion or depth limit without finding a win has not necessarily proved defeat.
 - Battle branches are snapshots of different stages of development. There is no automatic mechanism that ports every numerical correction or search improvement to all branches.
 
 ## Benchmark
 
-### Why is the Searcher so much slower than the BruteForcer?
+### How fast are the current BruteForcer and Searcher?
 
-A seed scan and an optimization search are not the same workload.
+Let's actually run them! The current deployment contains 34 WASM modules. On December 30, 2026, we executed the **published build `52686110500-1`** from the [GitHub Actions deployment](https://github.com/DaisukeDaisuke/BattleEmulator/actions/runs/52686110500) rather than copying the benchmark figures from an earlier version of the C++ solver.
 
-Historical measurements from the old [Ragin' Contagion README][legacy-readme] illustrate the difference.
+- Intel Xeon Platinum 8573C cloud CPU, Linux, Node.js v24.24.0 (V8); single execution thread. The actual Emscripten-generated modules are loaded using the same `Module` interface as the Web Worker, with a Worker environment shim. No C++ source or WASM instructions are changed.
+- **BruteForcer:** one million candidates in `[94000000, 95000000)`, phase filtering disabled, one warm-up + median of five runs of `wasm_bruteforce_range`. Inputs in the table are synthetic short damage observations, not full battle recordings; they need not have a matching seed in this interval.
+- **Searcher:** `wasm_search_dump(0, seed, 1, 0)` with seeds `95000000`, `95000001`, `95000002` in that order, no fixed actions (empty input or `-- ` for grouped-input parsers), each executed once. The solver's own budget is used. The median latency and median per-call processed-turn rate are shown. The two explicitly marked exceptions require an observed prefix.
+- Both timings exclude input parsing and WASM initialization. Search timing includes the solver's replay and production of its output. A processed turn is not a unique seed or a unique search node.
 
-**Historical results (v6-era implementations)**
+Look at the Wight Knight Lv8 and Lleviathan rematch. These are **fresh search results**, not the speed of the inner battle-simulation loop:
 
-- Native: Intel Core i7-14700F at 4.5 GHz, Windows 11 25H2, MSBuild, reported -O3
-- WebAssembly: Brave, reported -O3
+| Solver | Seed (decimal) | First victory | Final search | Processed turns | Verified position |
+|---|---:|---:|---:|---:|---:|
+| Wight Knight Lv8 | 95000000 | 39.6 ms | 1477.6 ms | 4,353,032 | 40 |
+| Wight Knight Lv8 | 95000001 | 22.1 ms | 1470.9 ms | 4,321,767 | 34 |
+| Wight Knight Lv8 | 95000002 | 34.4 ms | 1470.3 ms | 3,622,941 | 42 |
+| Lleviathan rematch | 95000000 | 12.0 ms | 1027.6 ms | 1,188,126 | 43 |
+| Lleviathan rematch | 95000001 | 6.1 ms | 997.2 ms | 1,416,632 | 40 |
+| Lleviathan rematch | 95000002 | 6.3 ms | 992.6 ms | 1,556,956 | 40 |
 
-| Boss | BruteForcer x86-64 | Searcher x86-64 | BruteForcer WASM | Searcher WASM |
-|---|---:|---:|---:|---:|
-| Wight Knight | 17,074,700 | 2,544,600 | 16,350,000 | 1,830,000 |
-| Morag | 19,800,800 | 1,187,300 | 15,310,000 | 840,000 |
-| Ragin' Contagion | 14,676,800 | 1,963,200 | 13,340,000 | 1,710,000 |
-| Master of Nu'un | 24,663,100 | 1,407,700 | 15,180,000 | 1,150,000 |
-| Lleviathan | 23,277,000 | 1,462,900 | 15,400,000 | 1,170,000 |
+In the rematch we already had a winning route after **6.1 ms** for the second seed, but spent the rest of the budget looking for better routes. In Goreon all three runs returned a route of position 13 and reported `optimal=yes`; the median search took just **6.13 ms**! Conversely, the Lv6 and Lv7 Wight Knight configurations did not find a winner for these three seeds within their budgets. This is a much more interesting benchmark than measuring an emulator's turn rate in isolation.
 
-Unit: processed turns per second.
-
-For Ragin' Contagion, 13.34 million versus 1.71 million WASM turns per second is a difference of about 7.8 times. At an assumed frequency of 4.5 GHz, the old native measurements correspond to approximately 307 cycles per turn in the BruteForcer and 2292 cycles per turn in the Searcher. These are estimates obtained by dividing the nominal frequency by throughput, not measurements from hardware performance counters.
-
-The old implementation relied on an expensive priority queue. It also had to manage search nodes, copy states, compute priorities, and decide which paths to preserve. Preallocated memory alleviates allocation costs but does not eliminate all of this work.
-
-This helps explain why many modern implementations use layer-wise expansion, partial sorting, grouped state selection and local repair. It does not establish that the current searchers are faster than the old ones: a proper comparison would require the same battle, seed, observation prefix, time budget and solution-quality metric.
-
-### Current WASM seed enumeration measurements
-
-These measurements concern seed matching only, not tactical search.
-
-- Intel Core i7-14700F / Ubuntu VM / Chrome Headless 161
-- Published WASM build `52686110500-1`, one Web Worker
-- Full interval `[94,000,000, 95,000,000)`, without phase filtering
-- One warm-up followed by the median of five measurements of `wasm_bruteforce_range`
-- Excludes module loading, input parsing, tactical search and rendering
-
-| Boss | Time for one million seeds | Processed turns/s |
-|---|---:|---:|
-| Wight Knight | 50.6 ms | 19,760,000 |
-| Morag | 57.4 ms | 19,000,000 |
-| Ragin' Contagion | 70.3 ms | 14,220,000 |
-| Gernick | 295.0 ms | 3,390,000 |
-| キラーアーマー | 190.2 ms | 5,260,000 |
-
-The number of turns executed is not the number of seeds inspected. Some candidates are rejected after one turn and others after several. For example, the Anon benchmark processed 1,171,949 turns while checking one million seeds.
-
-The results describe the workloads measured, not an apples-to-apples ranking of optimizer quality or a direct speedup over the historical measurements.
+The fastest million-seed scan in this run was the Lv4 shield Burudoga configuration (73.1 ms, 13.67 million processed turns/s, roughly 0.073 μs per processed turn). Why is the Searcher sometimes an order of magnitude slower per simulated turn? It has to finish each transition and maintain the search states, queues, candidate selection, costs, and replay verification, while the BruteForcer usually stops a candidate at its first wrong observation. The two numbers measure different jobs.
 
 <details>
-<summary>Results for all 25 branches</summary>
+<summary>All 34 configurations — actual WASM execution</summary>
 
-| Battle | Configuration | 1,000,000 seeds | 10,000 turns/s |
-|---|---|---:|---:|
-| スライム戦 | `slime` | 424.3 ms | 236 |
-| ブルドーガ | `burudoga_lv2_tate_soldier` | 42.8 ms | 2,355 |
-| なぞの黒騎士 | `reokonn_v6` | 50.6 ms | 1,976 |
-| 妖女イシュダル | `isilyudaru_v6` | 57.4 ms | 1,900 |
-| メタルスライム | `metaru` | 115.6 ms | 881 |
-| 病魔パンデルム | `bilyouma_v6` | 70.3 ms | 1,422 |
-| 魔神ジャダーマ | `zilyadama_v6_tamahane` | 43.3 ms | 2,310 |
-| ぬしさま 1 | `nusisama1_v6_tamahane` | 50.1 ms | 1,998 |
-| 石の番人 | `isinobannninn_v6` | 117.0 ms | 930 |
-| 妖毒虫ズオー | `zuo_v6` | 91.7 ms | 1,123 |
-| アノン | `anonn_v6` | 97.8 ms | 1,198 |
-| 呪幻師シャルマナ | `silyarumana_v6` | 95.3 ms | 1,051 |
-| 魔教師エルシオン | `erusionn_v6` | 106.7 ms | 937 |
-| 大怪像ガドンゴ | `gadonngo_v6` | 91.1 ms | 1,184 |
-| グレイナル | `gureinaru_v6` | 74.0 ms | 1,351 |
-| ゴレオン将軍 | `goreonn_v6` | 97.8 ms | 1,032 |
-| ゲルニック将軍 | `gerunikku1_gouketu` | 295.0 ms | 339 |
-| ギュメイ将軍 1 | `gilyumei1_v6` | 50.4 ms | 1,984 |
-| 暗黒皇帝ガナサダイ 1 | `ganasadai1_gouketu` | 49.5 ms | 2,021 |
-| 暗黒皇帝ガナサダイ 2 | `ganasadai2_gouketu` | 86.7 ms | 1,153 |
-| キラーアーマー | `kira_ama` | 190.2 ms | 526 |
-| 堕天使エルギオス 1 | `erugiosu_1_gouketu` | 57.2 ms | 1,748 |
-| 闇竜バルボロス | `baruborosu_gouketu` | 86.4 ms | 1,157 |
-| 堕天使エルギオス 2 | `erugiosu_gouketu` | 78.8 ms | 1,269 |
-| ぬしさま 2 | `nusisama2_v6` | 73.8 ms | 1,355 |
+| Configuration | Scan input | 1M seeds (ms) | Scan (M turns/s) | Search median (ms) | Search (M turns/s) | Positions in seed order |
+|---|---|---:|---:|---:|---:|---|
+| `slime` | `1-25-33` | 1222.3 | 0.82 | — | — | Seed matching only |
+| `burudoga_lv2_tate_soldier` | `1-25-33` | 94.0 | 10.64 | 390.3 | 0.25 | 25 / 23 / 23 |
+| `burudoga_lv2_tate_soldier_no_seisui` | `1-25-33` | 79.7 | 12.55 | 152.8 | 0.51 | 28 / 25 / 23 |
+| `burudoga_v9_tate` | `1-25-33` | 73.1 | 13.67 | 236.4 | 0.23 | 19 / 17 / 17 |
+| `burudoga_v9_no_tate` | `1-25-33` | 83.4 | 11.98 | 235.1 | 0.23 | 19 / 17 / 17 |
+| `reo_lv6` | `a33` | 162.8 | 6.14 | 1472.2 | 2.40 | 0/3 wins |
+| `reo_lv7` | `a33` | 155.8 | 6.42 | 1473.1 | 2.14 | 0/3 wins |
+| `reokonn_v6` | `a33` | 122.5 | 8.16 | 1470.9 | 2.94 | 40 / 34 / 42 |
+| `isilyudaru_v6` | `a33` | 144.5 | 7.45 | 1471.8 | 2.44 | 43 / 43 / 46 |
+| `metaru` | `a33` | 254.6 | 3.93 | 0.22 | 0.01 | 2 turns‡ |
+| `bilyouma_v6` | `a33` | 184.4 | 5.42 | 1476.2 | 1.28 | 3 routes† |
+| `zilyadama_v6_tamahane` | `a33` | 103.2 | 9.69 | 1478.1 | 1.84 | 3 routes† |
+| `zilyadama_v6_hagane` | `a33` | 214.6 | 4.66 | 1475.3 | 2.66 | 3 routes† |
+| `nusisama1_v6_tamahane` | `a33` | 124.7 | 8.02 | 1491.7 | 3.10 | 41 / 40 / 39 |
+| `nusisama1_v6_hagane` | `a33` | 123.3 | 8.11 | 1491.8 | 2.95 | 51 / 45 / 46 |
+| `isinobannninn_v6` | `a33` | 200.7 | 4.98 | 149.3 | 2.36 | 3 routes† |
+| `zuo_v6` | `a33` | 185.2 | 5.53 | 87.7 | 1.58 | 19 / 22 / 19 |
+| `anonn_v6` | `a33` | 235.4 | 4.31 | 53.7 | 0.74 | 3 routes† |
+| `silyarumana_v6` | `a33` | 269.3 | 3.74 | 553.3 | 2.13 | 3 routes† |
+| `erusionn_v6` | `a33` | 367.7 | 2.72 | 144.1 | 0.76 | 28 / 28 / 28 |
+| `gadonngo_v6` | `a33` | 277.8 | 3.60 | 9.98 | 0.65 | 13 / 13 / 13 |
+| `gureinaru_v6` | `a33` | 198.2 | 5.05 | 143.8 | 0.76 | 3 routes† |
+| `goreonn_v6` | `a33` | 213.7 | 4.68 | 6.13 | 1.65 | 13 / 13 / 13 |
+| `gerunikku1_gouketu` | `1-25-33` | 1067.1 | 0.94 | 203.8 | 0.15 | 3 common moves |
+| `gilyumei1_v6` | `1-25-33` | 244.0 | 4.10 | 226.9 | 1.76 | 22 / 22 / 22 |
+| `gilyumei2_v6` | `1-25-33` | 205.1 | 4.87 | 194.1 | 1.57 | 16 / 16 / 13 |
+| `ganasadai1_gouketu` | `1-25-33` | 191.8 | 5.21 | 151.3 | 1.47 | 18 / 21 / 18 |
+| `ganasadai2_gouketu` | `1-25-33` | 296.3 | 3.38 | 1403.0 | 0.76 | 22 / 22 / 25 |
+| `kira_ama` | `1-25-33` | 501.2 | 2.00 | 4.21 | 0.06 | 4 turns‡ |
+| `erugiosu_1_gouketu` | `1-25-33` | 189.4 | 5.28 | 404.1 | 1.81 | 22 / 22 / 22 |
+| `baruborosu_gouketu` | `1-25-33` | 223.1 | 4.48 | 548.1 | 1.29 | 31 / 33 / 29 |
+| `erugiosu_gouketu` | `1-25-33` | 200.3 | 4.99 | 1484.9 | 2.10 | 31 / 31 / 32 |
+| `erugiosu_super` | `1-25-33` | 197.9 | 5.05 | 592.7 | 0.75 | 33 / 36 / 37 |
+| `nusisama2_v6` | `1-25-33` | 151.9 | 6.58 | 997.2 | 1.42 | 43 / 40 / 40 |
+
+† The solver returned a route but its public dump did not print a numeric final `BattleResult.position`. The Gernick rows stop at a common command with multiple distinct visible results; they are not three complete single-route wins. "0/3 wins" is a result of the timed search, not a proof of defeat.
+
+‡ **Killer Armour and Metal Slime:** three timings of a single matched prefix rather than three empty-prefix seeds. For Killer Armour, seed `0x5cc1a6d`, input `197-25-94-A`, a route finishing on turn 4 was returned on every run. For Metal Slime, seed `0x029adb04`, input `197-196-8 2-`, one additional Metal Slash completed the battle on turn 2 on every run. In both cases the seed was checked with `wasm_bruteforce_range(0, seed, seed+1)` before tactical search. The elapsed times of these tiny searches include the exported function call and table generation, so the turn/sec values are not representative of sustained inner-loop throughput.
 
 </details>
 
-[Original measurement protocol and results](https://github.com/DaisukeDaisuke/BattleEmulator/blob/b41e09a4706605e54b19498cded59820a7c38159/README.md#benchmark)
+This is a sample of actual solver behavior, not a proof of globally optimal routes for every seed. The useful result is the verified position we can achieve within the player's waiting time, as well as how many transitions we can execute.
 
 ## Architecture
 
@@ -498,9 +514,7 @@ flowchart LR
 - [vision.js](./public/vision.js) / [vision_new.js](./public/vision_new.js): camera-based observations
 - [GitHub Actions](./.github/workflows/webassembly.yml): C++ builds and deployment
 
-A public name such as `bilyouma_v6` identifies the web configuration; it does not establish that the configuration still uses the historical v6 optimizer. The actual source branch is the authority for the implementation.
-
-[Detailed optimizer index from the previous README](https://github.com/DaisukeDaisuke/BattleEmulator/blob/b41e09a4706605e54b19498cded59820a7c38159/README.md#optimization-algorithms)
+A public name such as `bilyouma_v6` identifies the web configuration. The algorithms live in the corresponding battle branch.
 
 ### Why not use machine learning?
 
@@ -515,8 +529,6 @@ An important property of the emulator is that a proposed solution can be replaye
 Because C++ is the language the original developer knows best.
 
 It also provides the low-level control, compile-time evaluation and efficient memory layouts needed for the battle simulation and search. We can specialize the battle implementation and compile it to WebAssembly without having to implement the emulator again in JavaScript.
-
-There is no claim that another systems language could not achieve the same performance.
 
 ### Why not read memory from the running game?
 
@@ -588,13 +600,11 @@ The following notice concerns official game images, which are not covered by the
 > このページで利用している株式会社スクウェア・エニックスを代表とする共同著作者が権利を所有する画像の転載・配布は禁止いたします。  
 > © 2009 ARMOR PROJECT/BIRD STUDIO/LEVEL-5/SQUARE ENIX All Rights Reserved.
 
-[legacy-readme]: https://github.com/DaisukeDaisuke/BattleEmulator/blob/bilyouma_new_arugo/README.md
 [lcg-h]: https://github.com/DaisukeDaisuke/BattleEmulator/blob/bilyouma_new_arugo/lcg.h
 [lcg-cpp]: https://github.com/DaisukeDaisuke/BattleEmulator/blob/bilyouma_new_arugo/lcg.cpp
 [random-scale]: https://github.com/DaisukeDaisuke/BattleEmulator/blob/bilyouma_new_arugo/RandomScale.h
 [knight-search]: https://github.com/DaisukeDaisuke/BattleEmulator/blob/reokonn_lv8_new_arugo/ReokonnSearch.cpp#L164-L175
 [panderm-search]: https://github.com/DaisukeDaisuke/BattleEmulator/blob/bilyouma_new_arugo/BilyoumaSearch.cpp
-[panderm-entry]: https://github.com/DaisukeDaisuke/BattleEmulator/blob/bilyouma_new_arugo/main.cpp#L727-L747
 [goreon-search]: https://github.com/DaisukeDaisuke/BattleEmulator/blob/goreonn_new_arugo/GoreonnSearch.cpp
 [gernick-search]: https://github.com/DaisukeDaisuke/BattleEmulator/blob/gerunikku1_new_arugo/GerunikkuSearch.cpp
 [kira-search]: https://github.com/DaisukeDaisuke/BattleEmulator/blob/kira_ama_new_arugo/KiraSearch.inc#L441-L565
