@@ -203,10 +203,17 @@ public:
         int position = 1; // Next checkpoint, not the live consumed index.
         int turn = 0;
         bool finished = false;
-        int count = 2, sleep = 0, tension = 0, attackDown = 0, attackTimer = 0, charge = 0;
+        int count = 2, sleep = 0, tension = 0, charge = 0;
+        int attackLevel = 0, attackTimer = 0, defenseLevel = 0, defenseTimer = 0;
+        int mirrorTimer = 0, armorRage = 0;
+        bool mirror = false;
         bool heroDead = false, bareHands = false;
         int baseAtk() const noexcept { return bareHands ? 161 : SPEAR_ATTACK; }
-        void recalc() noexcept { players[0].atk = baseAtk() * (4-attackDown)/4; }
+        void recalc() noexcept {
+            constexpr int defenseQuarters[] = {1,2,4,6,8};
+            players[0].atk = baseAtk() * (4+attackLevel)/4;
+            players[0].def = 278 * defenseQuarters[defenseLevel+2]/4;
+        }
         bool operator==(const CombatState&) const = default;
     };
     struct State : CombatState {
@@ -253,6 +260,14 @@ public:
     static void ResetTurnProcessed() noexcept;
     static uint64_t getTurnProcessed() noexcept;
 
+    static constexpr bool SelfCommand(int id) noexcept {
+        switch(id){
+        case HEAL:case MIDHEAL:case MORE_HEAL:case FULLHEAL:case SPECIAL_MEDICINE:
+        case GOSPEL_SONG:case DEFENCE:case DEFENDING_CHAMPION:case PSYCHE_UP_ALLY:
+        case MAGIC_MIRROR:case BUFF:case DOUBLE_UP:return true;
+        default:return false;
+        }
+    }
     static int MpCost(int action) noexcept;
 };
 

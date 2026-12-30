@@ -49,7 +49,11 @@ Cmd command(std::string_view x){
     }
     if(c.target==0||c.target>=B::ACTOR_COUNT||v>=1<<21||c.cameraActor>=B::ACTOR_COUNT||(c.cameraActor<0&&c.cameraParam5))
         throw std::invalid_argument("invalid target/equipment/camera bits");
-    switch(c.action){case 25:case 27:case 34:case 35:case 40:case 44:case 45:case 46:case 62:case 69:case 70:case 71:case 72:return c;}
+    if(B::SelfCommand(c.action)||c.action==B::FLEE_ALLY){
+        if(c.target>=0)throw std::invalid_argument("unexpected enemy target");
+        return c;
+    }
+    switch(c.action){case 25:case 34:case 35:case 40:case 44:case 45:case 46:case 69:case 70:case 71:case 72:return c;}
     throw std::invalid_argument("unsupported hero action");
 }
 void prepare(const char* text){
@@ -185,12 +189,14 @@ void replay(uint64_t seed,int position,const std::vector<Cmd>& path,bool trace){
         if(automatic(s,c))c={46};else if(index<path.size())++index;
         BattleResult result;
         if(!B::StepBattle(s,c,&result,trace))throw std::runtime_error(std::string(camera::BranchPending()?"unresolved row+4: specify a camera choice at turn ":"command unavailable at turn ")+std::to_string(s.turn+1));
-        for(auto& r:result.records)std::cout<<"TRACE record turn="<<r.turn<<" actor="<<r.actor<<" action="<<r.action<<" name="<<B::getActionName(r.action)<<" target="<<r.target<<" damage="<<r.damage<<" critical="<<r.critical<<" evaded="<<r.evaded<<" rng="<<r.rngBefore<<"->"<<r.rngAfter<<'\n';
+        if(c.action==B::FLEE_ALLY)std::cout<<"TRACE command turn="<<s.turn<<" action=53 name=Flee blocked=1\n";
+        for(auto& r:result.records)std::cout<<"TRACE record turn="<<r.turn<<" actor="<<r.actor<<" action="<<r.action<<" name="<<B::getActionName(r.action)<<" target="<<r.target<<" damage="<<r.damage<<" critical="<<r.critical<<" evaded="<<r.evaded<<" rng="<<r.rngBefore<<"->"<<r.rngAfter<<" recovered="<<r.recovered<<'\n';
         while(at<s.position-1){live=live*0x5d588b656c078965ULL+0x269ec3;++at;}
         std::cout<<"TRACE turn-end turn="<<s.turn<<" consumed="<<at<<" live=0x"<<std::hex<<live<<std::dec<<" finished="<<s.finished<<" hp=";
         for(int i=0;i<s.count;i++)std::cout<<(i?",":"")<<s.players[i].hp;
         std::cout<<" mp=";for(int i=0;i<s.count;i++)std::cout<<(i?",":"")<<s.players[i].mp;
-        std::cout<<" atk="<<s.players[0].atk<<" sleep="<<s.sleep<<" tension="<<s.tension<<" charge="<<s.charge<<'\n';
+        std::cout<<" atk="<<s.players[0].atk<<" sleep="<<s.sleep<<" tension="<<s.tension<<" charge="<<s.charge
+                 <<" def="<<s.players[0].def<<" mirror="<<s.mirror<<" rage="<<s.armorRage<<'\n';
     }
 #if defined(gerunikku)
     for(size_t i=0;i<camera::DebugEventCount();i++){

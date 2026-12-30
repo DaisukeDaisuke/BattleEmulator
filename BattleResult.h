@@ -7,6 +7,7 @@ struct BattleRecord {
     int turn, actor, action, target, damage, rngBefore, rngAfter;
     bool critical, evaded, instantDeath=false;
     std::array<int,KIRA_ACTORS> hp{}, mp{};
+    int recovered=0;
 };
 struct BattleResult {
     std::vector<BattleRecord> records;

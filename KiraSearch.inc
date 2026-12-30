@@ -1,12 +1,13 @@
 // Shared native/WASM continuation. A row is public only if its visible result
 // agrees in all surviving histories. Grouping never discards hidden states.
 struct Row {
-    int turn=0, damage=0, hp=0, mp=0, ehp=0, timer=0, charge=0;
+    int turn=0, damage=0, hp=0, mp=0, ehp=0, timer=0, defenseTimer=0, charge=0;
     bool initiative=false;
     std::string equip,hero,target,allies,visible;
     std::vector<std::string> acts;
     std::vector<int> amounts;
-    Row(const B::CombatState& s,const BattleResult& result,bool changed):turn(s.turn+1),hp(s.players[0].hp),mp(s.players[0].mp),ehp(s.players[1].hp),timer(s.attackTimer),charge(s.charge){
+    Row(const B::CombatState& s,const BattleResult& result,bool changed,Cmd command):turn(s.turn+1),hp(s.players[0].hp),mp(s.players[0].mp),ehp(s.players[1].hp),timer(s.attackTimer),defenseTimer(s.defenseTimer),charge(s.charge){
+        if(command.action==B::FLEE_ALLY)hero=B::getActionName(command.action);
         if(changed)equip=s.bareHands?"sude":"on";
         initiative=!result.records.empty()&&result.records.front().actor==0;
         for(int j=2;j<s.count;j++)if(s.players[j].alive())allies+=char('A'+j-2);
@@ -41,7 +42,7 @@ std::string dumpTable(const std::vector<Row>& rows){
         for(size_t i=0;i<n;i++)col(i<r.acts.size()?r.acts[i]:"",18);
         col(r.damage);for(size_t i=0;i<n;i++)col(i<r.amounts.size()?r.amounts[i]:-1);
         col(r.hp);col(r.ehp);col(r.allies,8);col(r.mp);col(r.initiative?"yes":"");
-        col(r.timer?std::to_string(r.timer):"");col("");col(r.charge?std::to_string(r.charge):"");o<<'\n';
+        col(r.timer?std::to_string(r.timer):"");col(r.defenseTimer?std::to_string(r.defenseTimer):"");col(r.charge?std::to_string(r.charge):"");o<<'\n';
     }
     return o.str();
 }
@@ -58,9 +59,10 @@ Cost lowerBound(const B::CombatState& s,Cost cost){
     cost.first+=live;
     if(s.sleep)cost.first+=live;
     else if(live>1&&s.players[1].alive()){
-        // Best spear, no debuff, maximum spread and a critical. Each slime
-        // needs at least one of the four hits in addition to those on Kira.
-        const int maxBase=((B::SPEAR_ATTACK*2-s.players[1].def)*17/64+1)/2;
+        // Best spear with the current buff, maximum spread and a critical.
+        // Each slime needs at least one of the four hits in addition to Kira.
+        const int attack=B::SPEAR_ATTACK*(4+std::max(0,s.attackLevel))/4;
+        const int maxBase=((attack*2-s.players[1].def)*17/64+1)/2;
         const int hit=std::max(2*maxBase,int((maxBase*B::TENSION_MULTIPLIER[s.tension]+5*s.tension)*1.2f));
         if(live>4||s.players[0].mp<B::MpCost(B::MULTITHRUST)||s.players[1].hp>(5-live)*hit)++cost.first;
     }
@@ -89,15 +91,9 @@ struct World {
     }
     bool matches(const World& other) const {
         const auto& x=b.state;const auto& y=other.b.state;
-        for(int i=0;i<x.count;i++){
-            const auto& p=x.players[i];const auto& q=y.players[i];
-            if(p.hp!=q.hp||p.mp!=q.mp||p.maxHp!=q.maxHp||p.atk!=q.atk||p.def!=q.def||p.speed!=q.speed)return false;
-        }
         return cost==other.cost&&b.rng.seed==other.b.rng.seed&&b.rng.counter==other.b.rng.counter&&b.rng.cached==other.b.rng.cached
-            &&x.finished==y.finished&&x.heroDead==y.heroDead&&x.count==y.count&&x.turn==y.turn
-            &&x.position==y.position&&x.nowState==y.nowState
-            &&x.sleep==y.sleep&&x.tension==y.tension&&x.attackDown==y.attackDown&&x.attackTimer==y.attackTimer
-            &&x.charge==y.charge&&x.bareHands==y.bareHands&&x.cameraRuntime==y.cameraRuntime;
+            &&static_cast<const B::CombatState&>(x)==static_cast<const B::CombatState&>(y)
+            &&x.nowState==y.nowState&&x.cameraRuntime==y.cameraRuntime;
     }
 };
 using Worlds=std::vector<World>;
@@ -148,9 +144,12 @@ struct Answer {
     Cost cost=infinity;
     int prefix=0,suffix=0;
 };
+constexpr int selfMoves[]={B::PSYCHE_UP_ALLY,B::DEFENCE,B::BUFF,B::MAGIC_MIRROR,B::DOUBLE_UP,
+    B::DEFENDING_CHAMPION,B::HEAL,B::MIDHEAL,B::MORE_HEAL,B::FULLHEAL,B::SPECIAL_MEDICINE,
+    B::GOSPEL_SONG,B::FLEE_ALLY};
 struct Moves {
     struct Choice {Cmd move;int priority=0;};
-    Choice items[2*10+5]; // two enemy groups plus untargeted commands
+    Choice items[2*10+1+2*std::size(selfMoves)]; // two enemy groups, Multithrust, self commands
     int count=0;
     Choice* begin(){return items;}
     Choice* end(){return items+count;}
@@ -179,7 +178,7 @@ Moves legalMoves(const State& s){
         if(slime<0||!s.players[1].alive())break;
     }
     add(B::MULTITHRUST);
-    for(bool bare:{false,true})for(int id:{B::PSYCHE_UP_ALLY,B::DEFENCE})add(id,-1,bare);
+    for(bool bare:{false,true})for(int id:selfMoves)add(id,-1,bare);
     return moves;
 }
 struct Search {
@@ -272,7 +271,7 @@ struct Search {
                     if(!groups.empty()&&c.target>=0)return false;
                     firstInGroup=true;
                     groups.push_back({hp,p.cam.events,{},{}});
-                    if(replay)replay->emplace_back(p.after,log,p.after.bareHands!=s.bareHands);
+                    if(replay)replay->emplace_back(p.after,log,p.after.bareHands!=s.bareHands,c);
                 }
             }
             batch.moveAt[i]=slot-1;

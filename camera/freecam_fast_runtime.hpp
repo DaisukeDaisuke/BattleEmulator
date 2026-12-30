@@ -1833,8 +1833,13 @@ inline void CommitHeroAttackApproach(std::uint16_t targetId) noexcept {
     constexpr auto bare = ResolvePlayerProfileFromEquipment(0x3382, kNoEquipmentItemId);
     const int reach = state.presentationMembershipProfiles[0] == bare ? 0xc00 : 0x1000;
     const int distance = foe.battleRadius / 2 + reach;
-    hero.worldX = hero.battleWorldX = detail::BattleWorldX(foe) + ((ux * distance + 2048) >> 12);
-    hero.worldZ = hero.battleWorldZ = detail::BattleWorldZ(foe) + ((uz * distance + 2048) >> 12);
+    // Round the signed travel from the attacker's origin, not the remaining
+    // distance from the target. One Q12 unit can change 021E2904's pivot.
+    const auto squared = std::int64_t(dx)*dx + std::int64_t(dz)*dz;
+    const std::int64_t root = detail::IntegerSquareRoot(squared);
+    const auto travel = distance - (root + (squared - root*root > root));
+    hero.worldX = hero.battleWorldX = detail::BattleWorldX(hero) + ((ux * travel + 2048) >> 12);
+    hero.worldZ = hero.battleWorldZ = detail::BattleWorldZ(hero) + ((uz * travel + 2048) >> 12);
     state.nearestNodeCache[0] = {};
 }
 

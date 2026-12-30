@@ -49,7 +49,8 @@ struct Turn {
     bool trace;
     Player& hero=s.players[0];
     int chain=0;
-    bool defend=false;
+    int guardDivisor=1;
+    bool commandCancelled=false;
     int pos() const { return s.position-1; }
     void mark(int lr,int offset=0) const {
         if(trace)std::cout<<"TRACE RNG consume="<<s.position+offset<<" lr=0x"<<std::hex<<lr<<std::dec<<'\n';
@@ -78,7 +79,15 @@ struct Turn {
         constexpr int chance[]={0,1,2,4,8,16,32,64,90,90,90};
         if(r<(outgoing?1:chance[std::min(10,damage*10/hero.maxHp)]))s.charge=8;
     }
-    void rage(){skip(0x21eb8c8);skip(0x21eb8f0);}
+    void rage(int target,bool healing=false){
+        const int r=roll(0x21eb8c8);
+        if(target==1&&s.armorRage)return;
+        const int duration=2+roll<3>(0x21eb8f0);
+        if(healing&&target==1&&r<25)s.armorRage=duration;
+    }
+    void rageAll(bool healing=false){
+        for(int j=1;j<s.count;j++)if(s.players[j].alive())rage(j,healing);
+    }
     int select(int i,int& target) {
         if(roll(0x21588ec)==0 && roll(0x2158964)<90){target=i;return B::INACTIVE_ENEMY;}
         const auto& p=s.players[i];
@@ -92,16 +101,38 @@ struct Turn {
                 for(int i=0;i<256;i++)table[i]=(i>=43)+(i>=85)+(i>=128)+(i>=171)+(i>=213);
                 return table;
             }();
-            const int k=slots[v];
-            if(k==4 && !s.sleep && p.mp>=8)return B::LARIHOMA;
-            if(k==2 && p.mp>=4 && s.attackDown<2){skip(0x2156874);return B::BLADE_BLUNTER;}
-            if(k==1||k==2)for(int slot=2;slot<B::ACTOR_COUNT;slot++)if(!s.players[slot].alive()){target=i;return B::CALL_HELP;}
-        } else if(v<68 && p.mp>=24) {
+            // Ordinary hits are excluded once Scala makes the physical
+            // base nonpositive. Blade Blunter is still a valid debuff.
+            const bool attack=2*p.atk>hero.def;
+            auto eligible=[&](int slot){
+                if(slot==4)return !s.sleep&&!s.mirror&&p.mp>=8;
+                if(slot==2)return p.mp>=4&&s.attackLevel>-2;
+                if(slot==1){
+                    for(int j=2;j<B::ACTOR_COUNT;j++)if(!s.players[j].alive())return true;
+                    return false;
+                }
+                return attack;
+            };
+            int k=slots[v];
+            while(k>=0&&!eligible(k))--k;
+            if(k<0){
+                k=slots[v]+1;
+                while(k<6&&!eligible(k))++k;
+            }
+            if(k==4)return B::LARIHOMA;
+            if(k==1){target=i;return B::CALL_HELP;}
+            if(!s.armorRage)skip(0x2156874); // rage locks the target
+            return k==2?B::BLADE_BLUNTER:B::ATTACK_ENEMY;
+        } else if((v<68||2*p.atk<=hero.def) && p.mp>=24) {
             int candidates[B::ACTOR_COUNT],n=0;
             for(int j=1;j<s.count;j++) if(s.players[j].alive()&&2*s.players[j].hp<s.players[j].maxHp)candidates[n++]=j;
             if(n){target=candidates[pick(0x21ee074,n)];return B::CURESLIME_HEAL;}
         }
-        skip(0x2156874);return B::ATTACK_ENEMY;
+        skip(0x2156874);
+        // With no effective move, the slime resolves fallback attack 002
+        // after a separate hit-count probe. Both attacks display as 1.
+        if(2*p.atk<=hero.def){skip(0x216139c);skip(0x21613b0);}
+        return B::ATTACK_ENEMY;
     }
     void record(int i,int id,int t,int damage,int before,bool crit=false,bool miss=false,bool instantDeath=false) {
         // Same event boundary as the full log, without allocating HP/MP snapshots
@@ -134,7 +165,7 @@ struct Turn {
             }
             record(0,id,j,0,before,critical,!kill);before=pos();
         }
-        if(critical)for(int j=1;j<s.count;j++)if(s.players[j].alive())rage();
+        if(critical)rageAll();
         charge(0,true);
     }
     void strike(int id,int t,int before,int hits) {
@@ -176,21 +207,111 @@ struct Turn {
             const int hp=p.hp;
             p.hp=fatal?0:std::max(0,hp-dmg);
             if(dmg){
-                if(p.hp && ((2*hp>=p.maxHp&&2*p.hp<p.maxHp)||(4*hp>=p.maxHp&&4*p.hp<p.maxHp)))rage();
+                if(p.hp && ((2*hp>=p.maxHp&&2*p.hp<p.maxHp)||(4*hp>=p.maxHp&&4*p.hp<p.maxHp)))rage(t);
                 skip(0x2158ac4);skip(0x21e54fc);
             }
             anyCrit|=crit;
             record(0,id,t,dmg,before,crit,miss,fatal);before=pos();
         }
-        if(anyCrit)for(int j=1;j<s.count;j++)if(s.players[j].alive())rage();
+        if(anyCrit)rageAll();
+        if(id==B::THUNDER_THRUST&&s.tension){
+            const int k=cam.count-1;
+            ++cam.childCounts[k];
+            cam.childIds[k]=metadata::kTensionReleasePresentationChildActionId;
+        }
         s.tension=0;charge(0,true);
     }
+    void changeAttack(int delta){
+        int level=std::clamp(s.attackLevel+delta,-2,2);
+        if(s.attackLevel==level)return;
+        s.attackLevel=level;s.attackTimer=level?6:0;s.recalc();
+    }
+    void changeDefense(int delta){
+        int level=std::clamp(s.defenseLevel+delta,-2,2);
+        if(s.defenseLevel==level)return;
+        s.defenseLevel=level;s.defenseTimer=level?7:0;s.recalc();
+    }
+    void support(int id,int before){
+        const bool variable=id==B::HEAL||id==B::MIDHEAL||id==B::MORE_HEAL;
+        const bool spell=variable||id==B::FULLHEAL;
+        bool crit=false;
+        if(id==B::GOSPEL_SONG){skip(0x2158584);skip(0x21ec6f8);}
+        else {
+            skip(0x21ec6f8);
+            if(variable)crit=roll<10000>(0x2158584)<100;
+            else skip(0x2158584);
+        }
+        skip(0x2157f58);
+        int heal=0;
+        if(variable){
+            // JPN recovery magic 230. Truncate the base plus spread before
+            // applying tension or the critical multiplier.
+            int base=id==B::HEAL?int(58+range<-5,5,1>(0x21e8784)):
+                     id==B::MIDHEAL?int(116+range<-10,10,1>(0x21e8784)):
+                                     int(200+range<-20,20,1>(0x21e8784));
+            float boosted=base*B::TENSION_MULTIPLIER[s.tension]+5*s.tension;
+            if(crit)boosted=std::max(boosted*1.2f,base*range<15,20,10>(0x2075a10));
+            heal=int(boosted);s.tension=0;
+            skip(0x21e54fc);
+        }else if(id==B::SPECIAL_MEDICINE){
+            skip(0x21e87c8); // fixed range [105,105] still draws
+            heal=int(105+range<-15,15,1>(0x21e8808));skip(0x21e54fc);
+        }else{
+            int dummy=physical(s.baseAtk(),hero.def);
+            if(!dummy)dummy=roll<2>(0x21e81a0);
+            if(id==B::DOUBLE_UP)skip(0x21e3e7c);
+            if(dummy)skip(0x21e54fc);
+            switch(id){
+            case B::BUFF:changeDefense(1);break;
+            case B::DOUBLE_UP:changeAttack(2);changeDefense(-1);break;
+            case B::MAGIC_MIRROR:s.mirror=true;s.mirrorTimer=6;break;
+            case B::FULLHEAL:heal=hero.maxHp;break;
+            case B::GOSPEL_SONG:
+                heal=std::max(75,(hero.maxHp*2+2)/5);
+                if(s.attackLevel<0)changeAttack(-s.attackLevel);
+                if(s.defenseLevel<0)changeDefense(-s.defenseLevel);
+                s.charge=0;break;
+            }
+        }
+        const int recovered=std::min(heal,hero.maxHp-hero.hp);
+        hero.hp+=recovered;
+        if(id!=B::GOSPEL_SONG){
+            charge(0);
+            if(spell)rageAll(true);
+            if(crit)rageAll();
+            charge(0,true);
+        }
+        record(0,id,0,0,before,crit);
+        if(log)log->records.back().recovered=recovered;
+    }
+    void postHero(int k){
+        // The actor's own actions (including sleep) tick durations. Zero
+        // is the first recovery check, then -1..-3 are the retries.
+        auto expires=[&](int& timer,int lr){
+            if(--timer>0)return false;
+            constexpr int thresholds[]={63,75,88,100};
+            if(roll(lr)>=thresholds[std::min(3,-timer)])return false;
+            timer=0;return true;
+        };
+        // Mirror expiration leaves the hero's approach intact here. A
+        // synthetic 944 cleanup would suppress the next slime's forced shot.
+        if(s.mirror&&expires(s.mirrorTimer,0x215a050))s.mirror=false;
+        auto recover=[&](int& level,int& timer,int lr,uint16_t child){
+            if(!level||!expires(timer,lr))return;
+            level=0;s.recalc();++cam.childCounts[k];cam.childIds[k]=child;
+        };
+        recover(s.attackLevel,s.attackTimer,0x215a804,metadata::kAttackRecoveryPresentationChildActionId);
+        recover(s.defenseLevel,s.defenseTimer,0x215a8a8,metadata::kDefenseRecoveryPresentationChildActionId);
+    }
     void act(int i,B::Command cmd){
+        // This event battle blocks escape. Initiative still includes the
+        // hero, but there is no hero action, post-action tick or camera row.
+        if(!i&&cmd.action==B::FLEE_ALLY)return;
         auto& p=s.players[i];int before=pos(),t=0;
         int id=i?select(i,t):cmd.action;
         // A faster hit can wake a hero who had no queued command. There
         // is then no action record and no 02159b10 draw for the hero.
-        if(!i&&!s.sleep&&(id==B::TURN_SKIPPED||id==B::SLEEPING||id==B::CURE_SLEEPING))return;
+        if(!i&&!s.sleep&&(commandCancelled||id==B::TURN_SKIPPED||id==B::SLEEPING||id==B::CURE_SLEEPING))return;
         int wake=0;
         if(!i&&s.sleep)wake=roll(0x2159b10);
         else skip(0x2159b10);
@@ -199,7 +320,7 @@ struct Turn {
                 constexpr int pct[]={0,0,38,63,88,100};
                 if(wake<pct[s.sleep]){s.sleep=0;id=B::CURE_SLEEPING;}
                 else{id=B::SLEEPING;++s.sleep;}
-            }else if(id!=B::DEFENCE&&id!=B::PSYCHE_UP_ALLY){
+            }else if(!B::SelfCommand(id)){
                 t=cmd.target<1?first(s):cmd.target;
             }
         }
@@ -214,6 +335,8 @@ struct Turn {
             deathSpell(id,t,before);
         }else if(!i && t){
             strike(id,t,before,hits);
+        }else if(!i&&B::SelfCommand(id)&&id!=B::PSYCHE_UP_ALLY){
+            support(id,before);
         }else{
             const bool melee=id==B::ATTACK_ENEMY||id==B::BLADE_BLUNTER;
             int dmg=0;bool miss=false;
@@ -232,11 +355,11 @@ struct Turn {
                     dmg=base*combos[std::min(chain,3)]/10;
                     if(id==B::ATTACK_ENEMY)chain=base?chain+1:0;
                     if(s.tension==4)dmg/=2;
-                    if(defend&&!s.sleep&&!rescue)dmg/=2;
+                    if(!s.sleep&&!rescue)dmg/=guardDivisor;
                     if(dmg){
                         if(id==B::BLADE_BLUNTER){
                             skip(0x21e37a4); // combat+0x4f = 100
-                            s.attackDown=std::min(2,s.attackDown+1);s.recalc();s.attackTimer=6;
+                            changeAttack(-1);
                         }
                         skip(0x2158ac4);s.sleep=0;skip(0x21e54fc);
                     }
@@ -246,7 +369,7 @@ struct Turn {
             } else if(id==B::LARIHOMA){
                 if(hit<38){
                     if(physical(p.atk,hero.def))skip(0x21e54fc);
-                    if(s.tension<4){s.sleep=1;s.tension=0;s.charge=0;}
+                    if(s.tension<4){s.sleep=1;s.tension=0;s.charge=0;commandCancelled=true;}
                 }else miss=true;
                 charge(0);
             } else if(id==B::CALL_HELP){
@@ -267,20 +390,13 @@ struct Turn {
         s.heroDead=!hero.alive();s.finished=s.heroDead||first(s)<0;
         if(!s.finished){
             skip(0x2159d40);
-            // +6e counts the affected character's actions, including 503;
-            // after expiry +91 selects the four post-action recovery rolls.
-            if(!i&&s.attackDown&&--s.attackTimer<=0){
-                constexpr int thresholds[]={63,75,88,100};
-                if(roll(0x215a804)<thresholds[std::min(3,-s.attackTimer)]){
-                    s.attackTimer=s.attackDown=0;s.recalc();
-                    cam.childCounts[k]=1;cam.childIds[k]=metadata::kAttackRecoveryPresentationChildActionId;
-                }
-            }
+            if(!i)postHero(k);
+            if(i==1&&s.armorRage)--s.armorRage;
         }
         if(log)log->records.back().rngAfter=pos();
     }
     void run(B::Command cmd){
-        defend=!s.sleep&&cmd.action==B::DEFENCE;
+        if(!s.sleep)guardDivisor=cmd.action==B::DEFENDING_CHAMPION?10:cmd.action==B::DEFENCE?2:1;
         struct Speed{int actor;float value;};
         Speed q[B::ACTOR_COUNT];int n=0;
         for(int j=0;j<s.count;j++)if(s.players[j].alive()){
@@ -324,6 +440,11 @@ const char* B::getActionName(int id) noexcept {
     switch(id){
     case ATTACK_ENEMY:case ATTACK_ALLY:return "Attack";
     case DEFENCE:return "Defend";case PSYCHE_UP_ALLY:return "PsycheUp";
+    case HEAL:return "Heal";case MIDHEAL:return "Midheal";case MORE_HEAL:return "Moreheal";
+    case FULLHEAL:return "Fullheal";case SPECIAL_MEDICINE:return "SpecialMedicine";
+    case BUFF:return "Buff";case DOUBLE_UP:return "DoubleUp";case MAGIC_MIRROR:return "MagicMirror";
+    case DEFENDING_CHAMPION:return "DefendingChampion";case GOSPEL_SONG:return "GospelSong";
+    case FLEE_ALLY:return "Flee";
     case MULTITHRUST:return "Multithrust";case THUNDER_THRUST:return "ThunderThrust";
     case MERCURIAL_THRUST:return "MercurialThrust";case BEAST_THRUST:return "BeastThrust";
     case ZAKI:return "Zaki";case ZARAKI:return "Zaraki";case VITAL_POINT_THRUST:return "VitalPointThrust";
@@ -333,7 +454,16 @@ const char* B::getActionName(int id) noexcept {
     default:return "Unsupported";}
 }
 int B::MpCost(int id) noexcept {
-    switch(id){case VITAL_POINT_THRUST:return 3;case ZAKI:return 5;case ZARAKI:return 10;case MULTITHRUST:case BLADE_BLUNTER:return 4;case THUNDER_THRUST:case LARIHOMA:return 8;case CURESLIME_HEAL:return 24;default:return 0;}
+    switch(id){
+    case HEAL:return 2;
+    case VITAL_POINT_THRUST:case BUFF:case DEFENDING_CHAMPION:return 3;
+    case MULTITHRUST:case BLADE_BLUNTER:case MIDHEAL:case MAGIC_MIRROR:return 4;
+    case ZAKI:return 5;
+    case THUNDER_THRUST:case LARIHOMA:case MORE_HEAL:return 8;
+    case ZARAKI:return 10;
+    case CURESLIME_HEAL:case FULLHEAL:return 24;
+    default:return 0;
+    }
 }
 bool B::InitializeBattle(State& s,int start){
     if(start<1||start>=6500)return false;
@@ -348,11 +478,13 @@ bool B::InitializeBattle(State& s,int start){
 }
 bool B::IsHeroCommandSelectable(const CombatState& s,Command c) noexcept {
     if(s.finished||s.position>=6500)return false;
-    if(c.bareHands&&c.action!=ATTACK_ALLY&&c.action!=DEFENCE&&c.action!=PSYCHE_UP_ALLY&&c.action!=ZAKI&&c.action!=ZARAKI)return false;
     if(s.sleep)return c.action==TURN_SKIPPED||c.action==SLEEPING||c.action==CURE_SLEEPING;
     if(s.players[0].mp<MpCost(c.action))return false;
+    if(SelfCommand(c.action))return c.target<0&&(c.action!=GOSPEL_SONG||s.charge>0);
+    if(c.action==FLEE_ALLY)return c.target<0;
+    if(c.bareHands&&c.action!=ATTACK_ALLY&&c.action!=ZAKI&&c.action!=ZARAKI)return false;
     switch(c.action){
-    case MULTITHRUST:case PSYCHE_UP_ALLY:case DEFENCE:return c.target<0;
+    case MULTITHRUST:return c.target<0;
     case ATTACK_ALLY:case BEAST_THRUST:case MERCURIAL_THRUST:case THUNDER_THRUST:
     case ZAKI:case ZARAKI:case VITAL_POINT_THRUST:
         return c.target<0||(c.target>0&&c.target<s.count&&s.players[c.target].alive());
@@ -378,9 +510,9 @@ bool B::PrepareTurn(State& s,Command c,CameraContinuation& cam,BattleResult* r,b
 bool B::CompleteCamera(State& s,const CameraContinuation& cam,int slot,bool flag,bool trace){
     if(slot>=s.cameraRuntime.presentationActorCount)return false;
     camera::SetBranchChoice(slot,flag);camera::BindRuntimeState(&s.cameraRuntime);
-    camera::Main(&s.position,cam.actions.data(),cam.actors.data(),cam.targets.data(),cam.childCounts.data(),cam.childIds.data(),cam.count,&s.nowState,false,false,trace);
-    const bool ok=!camera::BranchPending()&&(cam.joined<0||spawnCamera(cam.joined))
-        &&ApplyTurnEndGlobalPresentationRecenter();
+    const bool summoned=cam.joined>=0;
+    camera::Main(&s.position,cam.actions.data(),cam.actors.data(),cam.targets.data(),cam.childCounts.data(),cam.childIds.data(),cam.count,&s.nowState,false,false,trace,summoned);
+    const bool ok=!camera::BranchPending()&&(!summoned||(spawnCamera(cam.joined)&&ApplyTurnEndGlobalPresentationRecenter()));
     camera::UnbindRuntimeState();if(ok)++s.turn;return ok;
 }
 bool B::StepBattle(State& s,Command c,BattleResult* r,bool trace){

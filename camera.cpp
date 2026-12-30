@@ -198,7 +198,20 @@ inline void AssertCameraMapping(const int action) noexcept {
         auto& state = ThreadContext();
         state.rosterField4Known.fill(false);
         state.rosterField4Assumed.fill(false);
-        // C2 here is a summoned cureslime, not a fixed initial roster row.
+#if defined(gerunikku)
+        // The HUD pass is skipped while the hero's action is pending. In
+        // the four-row layout the 3D pass leaves physical row C2 zero.
+        // 021E2904 can still overwrite it during this setup.
+        constexpr std::size_t c2Row = 3;
+        if (state.presentationActorCount == 4 && state.presentationActors[c2Row].actorId == 0xc2) {
+            const auto first = state.turnActionActors.begin();
+            const auto end = first + state.currentTurnActionCount;
+            const auto hero = std::find(first, end, 0);
+            if (hero != end && first + actionIndex <= hero) {
+                (void)SetRosterField4SlotNonzero(c2Row, false);
+            }
+        }
+#endif
     }
 
     // overlay_d_25:021E0BB4..021E0C68 performs the current-action 9..11
@@ -462,7 +475,7 @@ void camera::Main(int *position, const int32_t *actions, const BattleActorRef *a
                   const std::uint8_t *slot1ChildCounts,
                   const std::uint16_t *slot1LastChildActionIds,
                   const int actionCount, uint64_t *NowState, bool preemptive1, bool bakuti,
-                  const bool traceBoundaries) {
+                  const bool traceBoundaries, const bool deferRecenter) {
     (void)preemptive1;
     gUnresolvedCamera = false;
 
@@ -857,11 +870,15 @@ void camera::Main(int *position, const int32_t *actions, const BattleActorRef *a
 #endif
     }
 
-    // Restore base worlds first. CompleteCamera registers any reinforcement
-    // before 021D9434 recenters the entire formation, including the new actor.
+    // 021D9434 restores base worlds, then recenters the whole roster.
+    // A summon must enter between those two operations, never after both.
     if (runtimeReady) {
         const bool restored = RestoreAllPresentationActorsToBaseBattleWorld();
         assert(restored && "turn-end presentation base-world restore failed");
+        if (!deferRecenter) {
+            const bool recentered = ApplyTurnEndGlobalPresentationRecenter();
+            assert(recentered && "turn-end presentation recenter failed");
+        }
     }
 }
 

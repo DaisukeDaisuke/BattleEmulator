@@ -288,7 +288,7 @@ function emitPaintKernel(depth, adjacentOnly) {
   const maximumDistance = adjacentOnly ? 1 : (depth === 0 ? 2 : depth + 2);
   const suffix = adjacentOnly ? "Adjacent" : "Full";
   const lines = [
-    `DQ9_FREECAM_FORCE_INLINE void PaintPresentationDistanceGenerated${suffix}${depth}(`,
+    `DQ9_FREECAM_FORCE_INLINE constexpr void PaintPresentationDistanceGenerated${suffix}${depth}(`,
     "    PresentationOccupancyMap& occupancy,",
     "    const std::uint8_t origin",
     ") noexcept {",
@@ -342,7 +342,7 @@ function emitClassKernel(depth, held) {
   const holdDepth = held ? (depth === 0 ? 1 : depth + 1) : 0;
   const suffix = held ? "Held" : "Footprint";
   const lines = [
-    `DQ9_FREECAM_FORCE_INLINE void PaintPresentationClassGenerated${suffix}${depth}(`,
+    `DQ9_FREECAM_FORCE_INLINE constexpr void PaintPresentationClassGenerated${suffix}${depth}(`,
     "    PresentationOccupancyMap& occupancy,",
     "    const std::uint8_t origin,",
     "    const std::uint8_t presentationClass",
@@ -379,7 +379,7 @@ function buildPresentationClassSource(depths) {
   }
   lines.push(
     "template <bool Held>",
-    "DQ9_FREECAM_FORCE_INLINE void PaintPresentationClassForExpansion(",
+    "DQ9_FREECAM_FORCE_INLINE constexpr void PaintPresentationClassForExpansion(",
     "    PresentationOccupancyMap& occupancy,",
     "    const std::uint8_t origin,",
     "    const std::uint8_t presentationClass,",
@@ -432,7 +432,7 @@ function buildPresentationPaintSource(depths) {
   }
   lines.push(
     "template <bool AdjacentOnly>",
-    "DQ9_FREECAM_FORCE_INLINE void PaintPresentationDistanceForExpansion(",
+    "DQ9_FREECAM_FORCE_INLINE constexpr void PaintPresentationDistanceForExpansion(",
     "    PresentationOccupancyMap& occupancy,",
     "    const std::uint8_t origin,",
     "    const std::uint8_t expansion",
