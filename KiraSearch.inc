@@ -138,6 +138,7 @@ struct Policy {
     Cmd move;
     std::vector<Policy> next;
     Worlds terminal;
+    Cost cost{};
 };
 struct Answer {
     std::string text;
@@ -188,7 +189,7 @@ struct Search {
     bool expired() const {return Clock::now()>=deadline;}
     // As in Matcher, finish the complete prefix, including forced sleep turns.
     // Keep counts per history; the seed scan itself needs neither counts nor a deadline.
-    bool prefix(Worlds& roots){
+    bool prefix(Worlds& roots,bool replay=false){
         Worlds stack(1);
         if(!B::InitializeBattle(stack.front().b.state))throw std::runtime_error("camera initialization failed");
         stack.front().b.rng=lcg::CaptureRuntimeState();
@@ -202,7 +203,7 @@ struct Search {
             Cmd c{B::TURN_SKIPPED};
             if(b.cmd<commands.size()&&!automatic(b.state,commands[b.cmd]))c=commands[b.cmd++];
             B::CameraContinuation cam;
-            if(!w.prepare(c,cam)||!observations(b,cam))continue;
+            if(!w.prepare(c,cam,replay?&log:nullptr)||!observations(b,cam))continue;
             children.clear();expand(b,cam,c,children);
             for(auto& child:children)nextIndex.retain(layer,{child,w.cost});
         }
@@ -281,7 +282,7 @@ struct Search {
             // common reply on a subset implies none on the full group.
             auto& g=groups[p.group];
             if(firstInGroup&&parents.size()>=4&&limit!=infinity&&!p.after.finished){
-                if(!appendHistory(parent,p,c,batch,g,false)||!order(g.worlds,limit).count)return false;
+                if(!appendHistory(parent,p,c,batch,g,false)||!order(g.worlds,limit,true).count)return false;
             }
         }
         return true;
@@ -305,7 +306,7 @@ struct Search {
             if(!materialize(parents,c,batch,i,groups[i],replay!=nullptr))return false;
         return true;
     }
-    Moves order(const Worlds& parents,Cost limit){
+    Moves order(const Worlds& parents,Cost limit,bool witness=false){
         // Probe distinct RNG offsets before paying for camera branching. The
         // samples only order moves; advance() still checks every history.
         const World* samples[12];int count=0;
@@ -313,10 +314,22 @@ struct Search {
             if(std::none_of(samples,samples+count,[&](auto p){return p->b.state.position==w.b.state.position;}))samples[count++]=&w;
             if(count==12)break;
         }
-        Moves choices=legalMoves(parents.front().b.state);
+        const auto& first=parents.front();
+        const auto& state=first.b.state;
+        Moves choices=legalMoves(state);
+        int live=0;
+        for(int j=1;j<state.count;j++)live+=state.players[j].alive();
         int accepted=0;
         for(auto choice:choices){
             Cmd c=choice.move;
+            // One eventual kill record per foe. All foes not killed this
+            // turn also get an action. A canceled command can lose its own
+            // record, so don't charge a hero record for support or Flee.
+            int kills=1;
+            if(state.sleep||B::SelfCommand(c.action)||c.action==B::FLEE_ALLY)kills=0;
+            else if(c.action==B::MULTITHRUST)kills=std::min(4,live);
+            else if(c.action==B::ZARAKI&&(c.target>=2||!state.players[1].alive()))kills=live-state.players[1].alive();
+            if(Cost{first.cost.first+2*live-kills,first.cost.second}>=limit)continue;
             int worst=0,sum=0;bool ok=true;
             decltype(B::CameraContinuation::events) firstEvents;
             int firstHp=0;
@@ -341,7 +354,10 @@ struct Search {
                 int value=pressure+cam.records*45-65*s.tension+240*(s.sleep!=0);
                 worst=std::max(worst,value);sum+=value;
             }
-            if(ok)choices.items[accepted++]={c,(worst+sum/count)*2+(c.bareHands!=parents.front().b.state.bareHands)};
+            if(ok){
+                choices.items[accepted++]={c,(worst+sum/count)*2+(c.bareHands!=state.bareHands)};
+                if(witness)break;
+            }
         }
         choices.count=accepted;choices.sort();return choices;
     }
@@ -355,6 +371,7 @@ struct Search {
             if(sample.size()==5)break;
         }
         for(auto& choice:choices){
+            if(expired())return;
             std::vector<Outcome> groups;
             if(!advance(sample,choice.move,groups)){choice.priority+=100000;continue;}
             int worst=0,sum=0;
@@ -368,19 +385,22 @@ struct Search {
         }
         choices.sort();
     }
+    size_t rolloutCap=512;
     bool solve(const Worlds& states,Cost limit,int depth,Policy& plan,bool rollout,int* firstEdge){
         if(expired())return false;
         if(states.front().b.state.finished){
             for(auto& w:states)if(!w.won()||w.cost>=limit)return false;
-            plan.terminal=states;return true;
+            plan.terminal=states;
+            for(auto& w:states)plan.cost=std::max(plan.cost,w.cost);
+            return true;
         }
         if(!depth)return false;
-        // A single early summon can make the rest of a rollout spend the
-        // entire budget on routes. Restart with another root command rather
-        // than dropping hypotheses. Record-bounded refinement has no such cap.
-        if(rollout&&depth<maxDepth&&states.size()>512)return false;
+        auto& s=states.front().b.state;
+        // Once the summoner is dead even a large set of camera siblings
+        // can collapse quickly. Never truncate a group to fit the rollout.
+        if(rollout&&depth<maxDepth&&states.size()>(s.players[1].alive()?512:rolloutCap))return false;
         auto choices=order(states,limit);
-        if(rollout&&states.front().b.state.count>2&&states.front().b.state.players[1].alive())lookAhead(states,choices);
+        if(rollout&&choices.count>1&&s.count>2&&s.players[1].alive())lookAhead(states,choices);
         for(auto choice:choices){
             if(expired())return false;
             Cmd c=choice.move;
@@ -411,11 +431,37 @@ struct Search {
                 auto& g=groups[i];
                 if(i&&!materialize(states,c,batches[depth],i,g))break;
                 if(!solve(g.worlds,limit,depth-1,candidate.next[i],rollout,edge<0?nullptr:&g.firstEdge))break;
+                candidate.cost=std::max(candidate.cost,candidate.next[i].cost);
             }
             if(i==groups.size()){plan=std::move(candidate);return true;}
             if(rollout&&depth<maxDepth)break;
         }
         return false;
+    }
+    // Improve the critical paths of an AND/OR policy bottom-up. Siblings
+    // below the current worst cost already fit and need not be searched.
+    void repair(const Worlds& states,Policy& plan,int depth){
+        if(expired()||plan.next.empty())return;
+        std::vector<Outcome> groups;
+        if(!advance(states,plan.move,groups)||groups.size()!=plan.next.size())return;
+        Cost revised{};
+        for(size_t i=0;i<groups.size();++i){
+            auto& child=plan.next[i];
+            if(child.cost==plan.cost)repair(groups[i].worlds,child,depth-1);
+            revised=std::max(revised,child.cost);
+        }
+        plan.cost=revised;
+        if(expired()||states.front().b.state.sleep)return;
+        Cost floor{};
+        for(auto& w:states)floor=std::max(floor,w.bound());
+        auto end=deadline;
+        deadline=std::min(end,Clock::now()+std::chrono::milliseconds(12));
+        while(floor<plan.cost&&!expired()){
+            Policy alternative;
+            if(!solve(states,plan.cost,depth,alternative,false,nullptr))break;
+            plan=std::move(alternative);
+        }
+        deadline=end;
     }
     struct Verified {
         Cost cost{};
@@ -449,9 +495,10 @@ struct Search {
     }
 };
 Answer SearchRequest(uint64_t seed){
-    Search search{Clock::now()+std::chrono::milliseconds(1980)};
-    // All histories, probes and fresh replays use the same seed. Only the
-    // position changes; don't rebuild the sample table on every prefix.
+    auto start=Clock::now();
+    auto deadline=start+std::chrono::milliseconds(1480);
+    Search search{deadline};
+    // Probes share the table. Verification reinitializes from the input seed.
     lcg::init(seed,true);
     camera::ScopedRow4Search scope;
     Worlds states;bool complete=search.prefix(states);
@@ -461,23 +508,48 @@ Answer SearchRequest(uint64_t seed){
     if(!states.empty())best.prefix=states.front().b.state.turn;
     Cost floor{};
     for(auto& w:states)floor=std::max(floor,w.bound());
-    // First secure a win, then deepen by *records*, not turns. For uncertain
+    // Only a complete replay can replace the incumbent. For uncertain
     // histories require the bound on every leaf (worst lexicographic cost).
-    auto attempt=[&](Cost limit,bool rollout=false){
-        Policy policy;
-        // Keep the bounded transition cache for iterative refinement rather
-        // than filling it with deep, one-off rollout continuations.
-        if(!search.solve(states,limit,Search::maxDepth,policy,rollout,rollout?nullptr:&search.rootEdge))return false;
+    auto accept=[&](const Policy& policy,Cost limit){
         Worlds fresh;Search::Verified result;
-        if(!search.prefix(fresh)||fresh.size()!=states.size()||!search.verify(fresh,policy,result))return false;
-        if(result.cost>=limit||result.cost>=best.cost)return false;
+        lcg::init(seed,true);
+        if(!search.prefix(fresh,true)||fresh.size()!=states.size()||!search.verify(fresh,policy,result))return false;
+        if(result.cost!=policy.cost||result.cost>=limit||result.cost>=best.cost)return false;
         best.text=dumpTable(result.rows)+result.preview;
         best.cost=result.cost;best.suffix=result.suffix;return true;
     };
+    auto attempt=[&](Cost limit){
+        Policy policy;
+        return search.solve(states,limit,Search::maxDepth,policy,false,&search.rootEdge)&&accept(policy,limit);
+    };
     if(complete&&std::none_of(states.begin(),states.end(),[](auto& w){return w.b.state.heroDead;})){
-        attempt(infinity,true);
         // A turn has at most eight enemy records and eight hero recipients.
         for(int n=floor.first;!search.expired()&&n<=floor.first+Search::maxDepth*16;n++){
+            // Search the cheapest record limits before paying for a rollout.
+            // If the narrow rollout fails, allow more histories after Kira's
+            // death. Both passes, local repairs and refinement share one clock.
+            if(n==floor.first+5&&best.cost==infinity){
+                search.deadline=start+std::chrono::milliseconds(260);
+                Policy policy;
+                bool found=search.solve(states,infinity,Search::maxDepth,policy,true,nullptr);
+                if(!found){
+                    search.rolloutCap=8192;
+                    search.deadline=states.size()>256?deadline:start+std::chrono::milliseconds(620);
+                    found=search.solve(states,infinity,Search::maxDepth,policy,true,nullptr);
+                }
+                search.deadline=deadline;
+                if(found&&accept(policy,infinity)){
+                    // A large gap leaves more room for local improvements
+                    // before the global record frontier reaches the incumbent.
+                    int gap=best.cost.first-floor.first;
+                    search.deadline=std::min(deadline,Clock::now()+std::chrono::milliseconds(std::clamp(12*gap,100,400)));
+                    for(int i=0;i<5&&!search.expired();i++){
+                        search.repair(states,policy,Search::maxDepth);
+                        if(policy.cost>=best.cost||!accept(policy,best.cost))break;
+                    }
+                }
+                search.deadline=deadline;
+            }
             if(best.cost==floor||n>best.cost.first)break;
             if(n<best.cost.first&&!attempt({n+1,0}))continue;
             // Smaller record limits have already failed, and equipment
