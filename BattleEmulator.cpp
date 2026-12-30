@@ -2346,9 +2346,7 @@ int BattleEmulator::CalculateMoreHealBase(const Player *players) {
 }
 
 int BattleEmulator::CalculateHealBase(const Player *players) {
-    double tmp1 = (players[0].HealPower - 50) * 0.1317;
-    auto tmp2 = static_cast<int>(floor(tmp1));
-    return 35 + tmp2;
+    return 35 + static_cast<int>(std::max(0, players[0].HealPower - 50) * 0.1317);
 }
 
 int BattleEmulator::CalculateMidHealBase(const Player *players) {
