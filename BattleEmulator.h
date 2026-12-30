@@ -215,6 +215,9 @@ public:
         std::array<dq9::freecam::fast::BattleActorRef, ACTOR_COUNT> actors{}, targets{};
         int count = 0;
         int joined = -1;
+        // One record per hit/recipient: at most eight foes and eight hero hits.
+        int records = 0;
+        std::array<uint32_t,2*(ACTOR_COUNT-1)> events{};
         std::array<uint8_t, ACTOR_COUNT> childCounts{};
         std::array<uint16_t, ACTOR_COUNT> childIds{};
     };

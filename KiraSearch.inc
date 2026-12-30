@@ -45,64 +45,397 @@ std::string dumpTable(const std::vector<Row>& rows){
     }
     return o.str();
 }
-struct Plan {
-    struct Outcome { Row row; std::vector<Branch> branches; };
-    int budget=18000;
-    std::vector<Row> rows;
-    std::string preview;
-    bool solve(const std::vector<Branch>& states,int depth,bool publish){
-        bool won=true;
-        for(auto& b:states){if(b.state.heroDead)return false;won&=b.state.finished;}
-        if(won)return true;
-        if(depth==0||budget<=0)return false;
-        const auto& initial=states.front().state;
-        constexpr Cmd moves[]={{71},{70},{72},{45},{34},{25},{62},{44},{27},{69},{25,-1,true},{27,-1,true},{62,-1,true},{71,-1,true},{72,-1,true}};
-        for(Cmd c:moves){
-            if(initial.sleep)c={46};
+// This branch appends one BattleRecord per event instead of incrementing a
+// BattleResult::position field. State::position is an unrelated RNG cursor.
+using Cost=std::pair<int,int>;
+constexpr Cost infinity{1000000,1000000};
+using Clock=std::chrono::steady_clock;
+struct World {
+    Branch b;
+    Cost cost{};
+    bool prepare(Cmd c,B::CameraContinuation& cam,BattleResult* log=nullptr){
+        auto& s=b.state;
+        const bool bare=s.bareHands;
+        lcg::RestoreRuntimeState(b.rng);
+        if(log)log->clear();
+        if(!B::PrepareTurn(s,c,cam,log))return false;
+        cost.first+=log?int(log->records.size()):cam.records;
+        cost.second+=bare!=s.bareHands;
+        b.rng=lcg::CaptureRuntimeState();
+        return true;
+    }
+    Cost bound() const {
+        // Even group instant death and Multithrust record each victim.
+        int live=0;
+        for(int i=1;i<b.state.count;i++)live+=b.state.players[i].alive();
+        return {cost.first+live,cost.second};
+    }
+    bool won() const {
+        const auto& s=b.state;
+        if(!s.finished||s.heroDead||!s.players[0].alive())return false;
+        for(int i=1;i<s.count;i++)if(s.players[i].hp!=0)return false;
+        return true;
+    }
+    bool matches(const World& other) const {
+        const auto& x=b.state;const auto& y=other.b.state;
+        for(int i=0;i<x.count;i++){
+            const auto& p=x.players[i];const auto& q=y.players[i];
+            if(p.hp!=q.hp||p.mp!=q.mp||p.maxHp!=q.maxHp||p.atk!=q.atk||p.def!=q.def||p.speed!=q.speed)return false;
+        }
+        return cost==other.cost&&b.rng.seed==other.b.rng.seed&&b.rng.counter==other.b.rng.counter&&b.rng.cached==other.b.rng.cached
+            &&x.finished==y.finished&&x.heroDead==y.heroDead&&x.count==y.count&&x.turn==y.turn
+            &&x.position==y.position&&x.nowState==y.nowState
+            &&x.sleep==y.sleep&&x.tension==y.tension&&x.attackDown==y.attackDown&&x.attackTimer==y.attackTimer
+            &&x.charge==y.charge&&x.bareHands==y.bareHands&&x.cameraRuntime==y.cameraRuntime;
+    }
+};
+using Worlds=std::vector<World>;
+// Camera siblings from different parents frequently converge a turn later.
+// Merge only identical checkpoints, including the prefix observation offsets.
+struct HistoryIndex {
+    std::vector<unsigned> slots;
+    static unsigned key(const State& s){
+        unsigned h=s.position+unsigned(s.nowState);
+        for(int i=0;i<s.count;i++){
+            auto& a=s.cameraRuntime.presentationActors[i];
+            h=(h*16777619u)^(a.startNode+83u*a.targetNode+6911u*a.auxiliaryTargetId);
+        }
+        return h^(h>>16);
+    }
+    void retain(Worlds& states,const World& w){
+        auto same=[&](const World& old){
+            return old.b.state.position==w.b.state.position&&old.b.cmd==w.b.cmd&&old.b.e==w.b.e&&old.b.d==w.b.d&&old.matches(w);
+        };
+        if(states.size()<12){
+            for(auto& old:states)if(same(old))return;
+        }else{
+            if(slots.size()<=states.size()*2){
+                slots.assign(slots.empty()?32:slots.size()*2,0);
+                for(unsigned i=0;i<states.size();i++){
+                    unsigned j=key(states[i].b.state)&(slots.size()-1);
+                    while(slots[j])j=(j+1)&(slots.size()-1);
+                    slots[j]=i+1;
+                }
+            }
+            unsigned j=key(w.b.state)&(slots.size()-1);
+            while(slots[j]){
+                if(same(states[slots[j]-1]))return;
+                j=(j+1)&(slots.size()-1);
+            }
+            slots[j]=unsigned(states.size()+1);
+        }
+        states.push_back(w);
+    }
+};
+struct Policy {
+    Cmd move;
+    std::vector<Policy> next;
+    Worlds terminal;
+};
+struct Answer {
+    std::string text;
+    Cost cost=infinity;
+    int prefix=0,suffix=0;
+};
+struct Moves {
+    struct Choice {Cmd move;int priority=0;};
+    Choice items[2*10+5]; // two enemy groups plus untargeted commands
+    int count=0;
+    Choice* begin(){return items;}
+    Choice* end(){return items+count;}
+    void sort(){
+        for(int i=1;i<count;i++){
+            auto entry=items[i];int j=i;
+            while(j&&entry.priority<items[j-1].priority){items[j]=items[j-1];--j;}
+            items[j]=entry;
+        }
+    }
+};
+Moves legalMoves(const State& s){
+    Moves moves;
+    auto add=[&](int action,int target=-1,bool bare=false){
+        Cmd c{action,target,bare};
+        if(B::IsHeroCommandSelectable(s,c))moves.items[moves.count++]={c};
+    };
+    if(s.sleep){add(B::TURN_SKIPPED);return moves;}
+    // The menu selects a group, not an arbitrary member of a slime group.
+    int slime=-1;
+    for(int i=2;i<s.count;i++)if(s.players[i].alive()){slime=i;break;}
+    for(int target:{-1,slime}){
+        for(int id:{B::ZAKI,B::ZARAKI,B::VITAL_POINT_THRUST,B::THUNDER_THRUST,
+                    B::ATTACK_ALLY,B::MERCURIAL_THRUST,B::BEAST_THRUST})add(id,target);
+        for(int id:{B::ZAKI,B::ZARAKI,B::ATTACK_ALLY})add(id,target,true);
+        if(slime<0||!s.players[1].alive())break;
+    }
+    add(B::MULTITHRUST);
+    for(bool bare:{false,true})for(int id:{B::PSYCHE_UP_ALLY,B::DEFENCE})add(id,-1,bare);
+    return moves;
+}
+struct Search {
+    uint64_t seed;
+    Clock::time_point deadline;
+    BattleResult log;
+    std::vector<Branch> children;
+    bool expired() const {return Clock::now()>=deadline;}
+    // As in Matcher, finish the complete prefix, including forced sleep turns.
+    // Keep counts per history; the seed scan itself needs neither counts nor a deadline.
+    bool prefix(Worlds& roots){
+        lcg::init(seed);
+        Worlds stack(1);
+        if(!B::InitializeBattle(stack.front().b.state))throw std::runtime_error("camera initialization failed");
+        stack.front().b.rng=lcg::CaptureRuntimeState();
+        Worlds layer;HistoryIndex nextIndex,rootIndex;
+        while(!stack.empty()||!layer.empty()){
+            if(expired()||stack.size()+layer.size()+roots.size()>8192)return false;
+            if(stack.empty()){stack.swap(layer);nextIndex.slots.clear();}
+            World w=stack.back();stack.pop_back();auto& b=w.b;
+            if(b.cmd==commands.size()&&b.e==enemy.size()&&b.d==damages.size()){rootIndex.retain(roots,w);continue;}
+            if(b.state.finished||(b.cmd==commands.size()&&!b.state.sleep))continue;
+            Cmd c{B::TURN_SKIPPED};
+            if(b.cmd<commands.size()&&!automatic(b.state,commands[b.cmd]))c=commands[b.cmd++];
+            B::CameraContinuation cam;
+            if(!w.prepare(c,cam,&log)||!observations(b,log))continue;
+            children.clear();expand(b,cam,c,children);
+            for(auto& child:children)nextIndex.retain(layer,{child,w.cost});
+        }
+        return true;
+    }
+    struct Outcome {
+        int hp;
+        decltype(B::CameraContinuation::events) events;
+        std::optional<Row> row;
+        Worlds worlds;
+        HistoryIndex index;
+        int firstEdge=-1;
+    };
+    // Iterative record limits revisit the same path. Keep completed transitions
+    // by parent and command, not by a lossy battle hash. No replay uses this.
+    struct Edge {Cmd cmd;int next;std::vector<Outcome> groups;};
+    static constexpr int cacheLimit=4096,maxDepth=48;
+    int cachedWorlds=0,rootEdge=-1;
+    std::vector<Edge> edges;
+    // A command is an OR choice, but every indistinguishable camera history
+    // must accept it. Only observable differences allow separate continuations.
+    bool advance(const Worlds& parents,Cmd c,Cost limit,std::vector<Outcome>& groups,bool replay=false){
+        size_t count=0;
+        for(auto& parent:parents){
+            if(expired())return false;
+            World w=parent;B::CameraContinuation cam;
+            if(!w.prepare(c,cam,replay?&log:nullptr)||w.b.state.heroDead||w.bound()>=limit)return false;
+            // Row::visible consists of ordered actor/action/damage events and HP.
+            // Format it only once per visible group, during exact replay.
+            int hp=w.b.state.players[0].hp;
+            auto g=std::find_if(groups.begin(),groups.end(),[&](auto& x){return x.hp==hp&&x.events==cam.events;});
+            if(g==groups.end()){
+                // The existing split preview can only express default targeting.
+                if(!groups.empty()&&c.target>=0)return false;
+                groups.push_back({hp,cam.events,{},{},{}});g=groups.end()-1;
+                if(replay)g->row.emplace(w.b.state,log,w.b.state.bareHands!=parent.b.state.bareHands);
+            }
+            children.clear();expand(w.b,cam,c,children,!replay);
+            if(children.empty())return false;
+            auto before=g->worlds.size();
+            for(auto& child:children)g->index.retain(g->worlds,{child,w.cost});
+            if((count+=g->worlds.size()-before)>16384)return false;
+        }
+        return true;
+    }
+    Moves order(const Worlds& parents,Cost limit){
+        // Probe distinct RNG offsets before paying for camera branching. The
+        // samples only order moves; advance() still checks every history.
+        const World* samples[12];int count=0;
+        for(auto& w:parents){
+            if(std::none_of(samples,samples+count,[&](auto p){return p->b.state.position==w.b.state.position;}))samples[count++]=&w;
+            if(count==12)break;
+        }
+        Moves choices=legalMoves(parents.front().b.state);
+        int accepted=0;
+        for(auto choice:choices){
+            Cmd c=choice.move;
+            int worst=0,sum=0;bool ok=true;
+            for(int i=0;i<count;i++){
+                World w=*samples[i];B::CameraContinuation cam;
+                if(!w.prepare(c,cam)||w.b.state.heroDead||w.bound()>=limit){ok=false;break;}
+                auto& s=w.b.state;
+                // Removing the summoner prevents both roster growth and new
+                // camera ambiguities. Reward kills even when healing resets HP.
+                int pressure=0;
+                for(int j=1;j<s.count;j++)if(s.players[j].alive())pressure+=(j==1?850:500)+s.players[j].hp;
+                int value=pressure+cam.records*45-65*s.tension+240*(s.sleep!=0);
+                worst=std::max(worst,value);sum+=value;
+            }
+            if(ok)choices.items[accepted++]={c,(worst+sum/count)*2+(c.bareHands!=parents.front().b.state.bareHands)};
+        }
+        choices.count=accepted;choices.sort();return choices;
+    }
+    // In a crowded room, a harmless-looking spell can line up an instant
+    // kill while a damaging hit lets Kira summon again. Probe one reply per
+    // visible outcome; sample camera histories only for this ordering pass.
+    void lookAhead(const Worlds& states,Moves& choices){
+        Worlds sample;
+        for(auto& w:states){
+            if(std::none_of(sample.begin(),sample.end(),[&](auto& p){return p.b.state.position==w.b.state.position;}))sample.push_back(w);
+            if(sample.size()==5)break;
+        }
+        for(auto& choice:choices){
             std::vector<Outcome> groups;
-            bool ok=true;
-            for(auto& parent:states){
-                if(--budget<0)return false;
-                Branch b=parent;B::CameraContinuation cam;BattleResult r;
-                lcg::RestoreRuntimeState(b.rng);
-                if(!B::PrepareTurn(b.state,c,cam,&r)||b.state.heroDead){ok=false;break;}
-                Row row(b.state,r,b.state.bareHands!=parent.state.bareHands);
-                auto g=std::find_if(groups.begin(),groups.end(),[&](auto& x){return x.row.visible==row.visible;});
-                if(g==groups.end()){groups.push_back({std::move(row),{}});g=groups.end()-1;}
-                b.rng=lcg::CaptureRuntimeState();
-                if(b.state.finished)g->branches.push_back(b);
-                else{
-                    auto before=g->branches.size();expand(b,cam,c,g->branches);
-                    if(g->branches.size()==before){ok=false;break;}
+            if(!advance(sample,choice.move,infinity,groups)){choice.priority+=100000;continue;}
+            int worst=0,sum=0;
+            for(auto& g:groups){
+                if(g.worlds.front().won())continue;
+                auto replies=order(g.worlds,infinity);
+                int score=replies.count?replies.items[0].priority:100000;
+                worst=std::max(worst,score);sum+=score;
+            }
+            choice.priority+=worst+sum/int(groups.size())+int(groups.size())*60;
+        }
+        choices.sort();
+    }
+    bool solve(const Worlds& states,Cost limit,int depth,Policy& plan,bool rollout,int* firstEdge){
+        if(expired())return false;
+        if(states.front().b.state.finished){
+            for(auto& w:states)if(!w.won()||w.cost>=limit)return false;
+            plan.terminal=states;return true;
+        }
+        if(!depth)return false;
+        // A single early summon can make the rest of a rollout spend the
+        // entire budget on routes. Restart with another root command rather
+        // than dropping hypotheses. Record-bounded refinement has no such cap.
+        if(rollout&&depth<maxDepth&&states.size()>512)return false;
+        auto choices=order(states,limit);
+        if(rollout&&states.front().b.state.count>2&&states.front().b.state.players[1].alive())lookAhead(states,choices);
+        for(auto choice:choices){
+            if(expired())return false;
+            Cmd c=choice.move;
+            int edge=firstEdge?*firstEdge:-1;
+            while(edge>=0){
+                const auto& old=edges[edge].cmd;
+                if(old.action==c.action&&old.bareHands==c.bareHands&&old.target==c.target)break;
+                edge=edges[edge].next;
+            }
+            std::vector<Outcome> scratch;
+            if(edge<0){
+                if(!advance(states,c,limit,scratch))continue;
+                if(firstEdge&&cachedWorlds<cacheLimit){
+                    int n=0;for(auto& g:scratch)n+=int(g.worlds.size());
+                    if(cachedWorlds+n<=cacheLimit){
+                        if(edges.empty())edges.reserve(cacheLimit);
+                        edge=int(edges.size());edges.push_back({c,*firstEdge,std::move(scratch)});
+                        *firstEdge=edge;cachedWorlds+=n;
+                    }
                 }
             }
-            const size_t previous=rows.size();
-            bool split=groups.size()>1;
-            if(ok&&publish&&!split)rows.push_back(groups[0].row);
-            if(ok)for(auto& g:groups)if(!solve(g.branches,depth-1,publish&&!split)){ok=false;break;}
-            if(ok){
-                if(publish&&split){
-                    std::ostringstream o;o<<'T'<<initial.turn+1<<" 共通手: "<<B::getActionName(c.action)<<(c.bareHands?" (sude)":" (on)")<<'\n';
-                    for(size_t i=0;i<groups.size();i++)o<<(i+1==groups.size()?"└── ":"├── ")<<'['<<i+1<<"] "<<groups[i].row.visible<<'\n';
-                    preview=o.str();
-                }
-                return true;
+            auto& groups=edge<0?scratch:edges[edge].groups;
+            Policy candidate{c};
+            candidate.next.resize(groups.size());
+            size_t i=0;
+            for(;i<groups.size();i++){
+                auto& g=groups[i];
+                if(!solve(g.worlds,limit,depth-1,candidate.next[i],rollout,edge<0?nullptr:&g.firstEdge))break;
             }
-            while(rows.size()>previous)rows.pop_back();
-            if(initial.sleep)break;
+            if(i==groups.size()){plan=std::move(candidate);return true;}
+            if(rollout&&depth<maxDepth)break;
         }
         return false;
     }
+    struct Verified {
+        Cost cost{};
+        int suffix=0;
+        std::vector<Row> rows;
+        std::string preview;
+    };
+    bool verify(const Worlds& states,const Policy& plan,Verified& result,int depth=0,bool publish=true){
+        if(expired())return false;
+        if(plan.next.empty()){
+            if(states.size()!=plan.terminal.size())return false;
+            for(size_t i=0;i<states.size();i++){
+                const auto& w=states[i];
+                if(!w.won()||!w.matches(plan.terminal[i]))return false;
+                if(w.cost>result.cost){result.cost=w.cost;result.suffix=depth;}
+            }
+            return true;
+        }
+        std::vector<Outcome> groups;
+        if(!advance(states,plan.move,infinity,groups,true)||groups.size()!=plan.next.size())return false;
+        bool split=groups.size()>1;
+        if(publish&&!split)result.rows.push_back(*groups[0].row);
+        if(publish&&split){
+            std::ostringstream o;o<<'T'<<states.front().b.state.turn+1<<" 共通手: "<<B::getActionName(plan.move.action)<<(plan.move.bareHands?" (sude)":" (on)")<<'\n';
+            for(size_t i=0;i<groups.size();i++)o<<(i+1==groups.size()?"└── ":"├── ")<<'['<<i+1<<"] "<<groups[i].row->visible<<'\n';
+            result.preview=o.str();
+        }
+        for(size_t i=0;i<groups.size();i++)if(!verify(groups[i].worlds,plan.next[i],result,depth+1,publish&&!split))return false;
+        return true;
+    }
 };
-std::string forecast(uint64_t seed){
-    camera::ScopedRow4Search search;
-    std::vector<Branch> states;Matcher matcher;
-    if(!matcher.match(seed,&states))return "SearchRequest failed: observation mismatch\n";
-    if(std::all_of(states.begin(),states.end(),[](auto& b){return b.state.heroDead;}))return "**YOU WILL NOW LOSE!**\n";
-    Plan plan;bool solved=false;
-    for(int depth=0;depth<=12&&plan.budget>0;depth++)if(plan.solve(states,depth,true)){solved=true;break;}
+Answer SearchRequest(uint64_t seed){
+    Search search{seed,Clock::now()+std::chrono::milliseconds(1980)};
+    camera::ScopedRow4Search scope;
+    Worlds states;bool complete=search.prefix(states);
+    if(complete&&states.empty())return {"SearchRequest failed: observation mismatch\n"};
+    if(complete&&std::all_of(states.begin(),states.end(),[](auto& w){return w.b.state.heroDead;}))return {"**YOU WILL NOW LOSE!**\n"};
+    Answer best;
+    if(!states.empty())best.prefix=states.front().b.state.turn;
+    Cost floor{};
+    for(auto& w:states)floor=std::max(floor,w.bound());
+    // First secure a win, then deepen by *records*, not turns. For uncertain
+    // histories require the bound on every leaf (worst lexicographic cost).
+    auto attempt=[&](Cost limit,bool rollout=false){
+        Policy policy;
+        if(!search.solve(states,limit,Search::maxDepth,policy,rollout,&search.rootEdge))return false;
+        Worlds fresh;Search::Verified result;
+        if(!search.prefix(fresh)||fresh.size()!=states.size()||!search.verify(fresh,policy,result))return false;
+        if(result.cost>=limit||result.cost>=best.cost)return false;
+        best.text=dumpTable(result.rows)+result.preview;
+        best.cost=result.cost;best.suffix=result.suffix;return true;
+    };
+    if(complete&&std::none_of(states.begin(),states.end(),[](auto& w){return w.b.state.heroDead;})){
+        attempt(infinity,true);
+        // A turn has at most eight enemy records and eight hero recipients.
+        for(int n=floor.first;!search.expired()&&n<=floor.first+Search::maxDepth*16;n++){
+            if(best.cost==floor||n>best.cost.first)break;
+            if(n<best.cost.first&&!attempt({n+1,0}))continue;
+            while(!search.expired()&&best.cost>floor&&attempt(best.cost)){}
+            break;
+        }
+    }
     std::ostringstream out;out<<"seed=0x"<<std::hex<<seed<<std::dec<<'\n';
-    if(solved)out<<dumpTable(plan.rows)<<plan.preview;
+    if(best.cost!=infinity)out<<best.text;
     else out<<"SEARCH_STATUS no_verified_win_within_budget\n";
-    out<<"startturn="<<states.front().state.turn<<'\n';return out.str();
+    out<<"startturn="<<best.prefix<<'\n';best.text=out.str();return best;
 }
+#ifdef DEBUG3
+int benchmark(){
+    camera::ScopedRow4Search scope;
+    std::mt19937 random(0x4b495241);
+    for(int trial=0;trial<32;trial++){
+        commands.clear();enemy.clear();damages.clear();
+        const uint64_t seed=random();
+        const int length=std::uniform_int_distribution<int>(1,5)(random);
+        World w;lcg::init(seed);B::InitializeBattle(w.b.state);w.b.rng=lcg::CaptureRuntimeState();
+        for(int t=0;t<length&&!w.b.state.finished;t++){
+            auto moves=legalMoves(w.b.state);
+            Cmd c=moves.items[std::uniform_int_distribution<size_t>(0,moves.count-1)(random)].move;
+            commands.push_back(c);
+            B::CameraContinuation cam;BattleResult log;
+            if(!w.prepare(c,cam,&log))throw std::runtime_error("unavailable benchmark command");
+            for(auto& r:log.records){
+                if(r.actor)enemy.push_back(r.action);
+                switch(r.action){case 1:case 25:case 34:case 44:case 45:case 69:case 70:case 198:
+                    damages.push_back(r.damage|((r.actor?damage_source::enemy:damage_source::ally)<<16));}
+            }
+            std::vector<Branch> next;expand(w.b,cam,c,next);
+            if(next.empty())throw std::runtime_error("unresolved benchmark camera");
+            w.b=next[std::uniform_int_distribution<size_t>(0,next.size()-1)(random)];
+        }
+        auto start=Clock::now();auto answer=SearchRequest(seed);
+        auto ms=std::chrono::duration<double,std::milli>(Clock::now()-start).count();
+        std::cout<<"seed="<<seed<<" prefix="<<commands.size()<<" commands=";
+        for(auto c:commands)std::cout<<B::PackHeroAction(c.action,c.target,c.bareHands)<<',';
+        if(answer.cost!=infinity)std::cout<<" suffix="<<answer.suffix<<" enemy_hp=0 position="<<answer.cost.first<<" changes="<<answer.cost.second;
+        else std::cout<<(w.b.state.heroDead?" prefix_loss":" no_verified_win");
+        std::cout<<" elapsed_ms="<<ms<<'\n';
+    }
+    return 0;
+}
+#endif

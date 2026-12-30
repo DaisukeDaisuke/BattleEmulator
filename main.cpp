@@ -3,6 +3,10 @@
 #include "lcg.h"
 #include <algorithm>
 #include <charconv>
+#include <chrono>
+#ifdef DEBUG3
+#include <random>
+#endif
 #include <iomanip>
 #include <iostream>
 #include <sstream>
@@ -85,7 +89,7 @@ bool observations(Branch& b,const BattleResult& log){
 bool automatic(const State& s,Cmd c){return s.sleep&&c.action!=35&&c.action!=40&&c.action!=46;}
 // The first probe is allowed to fail only at an actual unknown row+4 read.
 // Every sibling starts at the same pre-camera checkpoint; no beam or cap.
-void expand(const Branch& b,const B::CameraContinuation& cam,Cmd c,std::vector<Branch>& out){
+void expand(const Branch& b,const B::CameraContinuation& cam,Cmd c,std::vector<Branch>& out,bool probe=false){
     const auto begin=out.size();
     auto complete=[&](int slot,bool param){
         auto child=b;lcg::RestoreRuntimeState(b.rng);
@@ -99,7 +103,13 @@ void expand(const Branch& b,const B::CameraContinuation& cam,Cmd c,std::vector<B
         out.push_back(child);return true;
     };
     if(complete(c.cameraActor,c.cameraParam5)||c.cameraActor>=0||!camera::BranchPending())return;
-    for(int k=0;k<b.state.cameraRuntime.presentationActorCount;k++)for(bool param:{false,true})complete(k,param);
+    // Only speculative search uses Gerunikku's equivalent-read mask. Seed
+    // matching and fresh replay enumerate all choices independently.
+    uint32_t covered=0;
+    for(int k=0;k<b.state.cameraRuntime.presentationActorCount;k++)for(bool param:{false,true}){
+        if(covered&(1u<<(2*k+param)))continue;
+        if(complete(k,param)&&probe)covered|=camera::EquivalentBranchChoices();
+    }
 }
 // Each seed is counted once even when multiple camera hypotheses fit.
 struct Matcher {
@@ -173,13 +183,16 @@ EMSCRIPTEN_KEEPALIVE int wasm_get_found_turn(){return found==1?foundTurn:0;}
 EMSCRIPTEN_KEEPALIVE int wasm_get_input_turns(int){return int(commands.size());}
 EMSCRIPTEN_KEEPALIVE const char* wasm_search_dump(int index,uint64_t seed,int,int){
     B::ResetTurnProcessed();error.clear();dump.clear();
-    try{if(index<0||commands.empty())throw std::invalid_argument("prepare input first");dump=forecast(seed);}
+    try{if(index<0||commands.empty())throw std::invalid_argument("prepare input first");dump=SearchRequest(seed).text;}
     catch(const std::exception& ex){error=ex.what();}
     turns=B::getTurnProcessed();return dump.c_str();
 }
 }
 int main(int argc,char** argv){
     try{
+#ifdef DEBUG3
+        if(argc==1)return benchmark();
+#endif
         if(argc<2||std::string_view(argv[1])=="--help"){
             std::cout<<"--trace-main-sequence SEED CONSUMED COMMAND...\n--trace-camera-sequence SEED CONSUMED COMMAND...\n--trace-turn SEED COMMAND\n--trace-battle SEED TURNS COMMAND\n--frontend-range START END INPUT\n--search SEED INPUT\n";return 0;
         }

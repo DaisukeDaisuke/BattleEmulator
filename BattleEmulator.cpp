@@ -51,7 +51,15 @@ struct Turn {
         if(trace)std::cout<<"TRACE RNG consume="<<s.position<<" lr=0x"<<std::hex<<lr<<std::dec<<'\n';
     }
     void skip(int lr) { mark(lr); ++s.position; }
-    int roll(int lr,int max=100) { mark(lr);return lcg::getPercent(&s.position,max); }
+    int roll(int lr,int max=100) {
+        mark(lr);
+        switch(max){
+        case 100:return lcg::getPercent<100>(&s.position);
+        case 2:return lcg::getPercent<2>(&s.position);
+        case 256:return lcg::getPercent<256>(&s.position);
+        default:return lcg::getPercent(&s.position,max);
+        }
+    }
     float range(int lr,float lo,float hi) { mark(lr);return lcg::floatRand(&s.position,lo,hi); }
     int physical(int atk,int def) {
         const int d=2*atk-def;
@@ -75,7 +83,12 @@ struct Turn {
         if(i==1) {
             // mons_btl_data2[281], scheme 0. Search lower slots first when
             // a skill is ineligible, without drawing a second random slot.
-            int k=(v>=43)+(v>=85)+(v>=128)+(v>=171)+(v>=213);
+            static constexpr auto slots=[] {
+                std::array<uint8_t,256> table{};
+                for(int i=0;i<256;i++)table[i]=(i>=43)+(i>=85)+(i>=128)+(i>=171)+(i>=213);
+                return table;
+            }();
+            const int k=slots[v];
             if(k==4 && !s.sleep && p.mp>=8)return B::LARIHOMA;
             if(k==2 && p.mp>=4 && s.attackDown<2){skip(0x2156874);return B::BLADE_BLUNTER;}
             if(k==1||k==2)for(int slot=2;slot<B::ACTOR_COUNT;slot++)if(!s.players[slot].alive()){target=i;return B::CALL_HELP;}
@@ -87,6 +100,9 @@ struct Turn {
         skip(0x2156874);return B::ATTACK_ENEMY;
     }
     void record(int i,int id,int t,int damage,int before,bool crit=false,bool miss=false) {
+        // Same event boundary as the full log, without allocating HP/MP snapshots
+        // for speculative turns. IDs are < 256 and damage fits in 16 bits.
+        cam.events[cam.records++]=(uint32_t(i)<<24)|(uint32_t(id)<<16)|uint32_t(damage);
         if(!log)return;
         BattleRecord r{s.turn+1,i,id,t,damage,before,pos(),crit,miss};
         for(int j=0;j<s.count;j++){r.hp[j]=s.players[j].hp;r.mp[j]=s.players[j].mp;}
