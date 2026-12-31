@@ -1187,17 +1187,13 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                         if (!players[0].paralysis && !players[0].sleeping && !players[0].specialCharge) {
                             (*position)++; //0x021ed7a8
                         }
+                        // 初撃を回避・ガードされた場合、次の一打にコンボを持ち越さない。
+                        resetCombo(NowState);
                         baseDamage = 0;
                     } else {
                         tmp = floor(baseDamage * 0.75);
 
-                        if (baseDamage != 0) {
-                            tmp = processCombo(Id & 0xffff, tmp, NowState, i == 1);
-                            tmp = floor(tmp);
-                        }
-
                         if (players[attacker].TensionLevel != 0) {
-                            //TODO ダメージが正しいか調べる 特殊県産式の引数も調べる https://dragonquest9.com/?%E3%83%80%E3%83%A1%E3%83%BC%E3%82%B8%E3%81%AB%E3%81%A4%E3%81%84%E3%81%A6#tension
                             tmp *= Enemy_TensionTable[players[attacker].TensionLevel - 1];
                             tmp += (players[attacker].TensionLevel * TensionLevel);
                         }
@@ -1209,6 +1205,10 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                             if (baseDamage == 1) {
                                 defenseFlag = true;
                             }
+                        }
+                        // 素のダメージが0でもテンション加算後に判定し、2打で1コンボとする。
+                        if (baseDamage != 0) {
+                            baseDamage = static_cast<int>(processCombo(Id & 0xffff, baseDamage, NowState, i == 1));
                         }
                         tmp = static_cast<double>(baseDamage);
                         if (!defenseFlag && !players[0].paralysis && !players[0].sleeping) {
