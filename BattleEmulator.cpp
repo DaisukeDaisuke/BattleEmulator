@@ -503,11 +503,9 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                         players[0].paralysisTurns--;
                         //}
                         if (players[0].paralysisTurns <= 0) {
-                            double paralysisTable[4] = {0.6250, 0.7500, 0.8750, 1.0000};
-                            auto probability1 = paralysisTable[std::abs(players[0].paralysisTurns)];
-                            auto probability2 = lcg::getPercent<100>(position) * 0.01;
-                            if (probability1 >= probability2) {
-                                // 0.5 < 0.65
+                            constexpr double paralysisTable[4] = {62.5, 75.0, 87.5, 100.0};
+                            const auto threshold = paralysisTable[std::abs(players[0].paralysisTurns)];
+                            if (lcg::getPercent<100>(position) < threshold) {
                                 players[0].paralysis = false;
                                 players[0].paralysisLevel = 0;
                                 action = CURE_PARALYSIS;
