@@ -57,6 +57,7 @@ struct Player {
     bool acrobaticStar = false;
     int acrobaticStarTurn = 0;
     bool isStunned = false;
+    int rageTurns = 0;
 
 
     /**

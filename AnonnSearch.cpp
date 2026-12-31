@@ -49,7 +49,7 @@ auto fields(const Player& p) {
         p.MagicMirrorTurn, p.AtkBuffLevel, p.AtkBuffTurn, p.TensionLevel,
         p.rage, p.SageElixirCount, p.ElfinElixirCount, p.MagicWaterCount,
         p.speedTurn, p.speedLevel, p.PoisonTurn, p.PoisonEnable,
-        p.SpecialAntidoteCount, p.acrobaticStar, p.acrobaticStarTurn, p.isStunned);
+        p.SpecialAntidoteCount, p.acrobaticStar, p.acrobaticStarTurn, p.isStunned, p.rageTurns);
 }
 uint64_t mix(uint64_t h, uint64_t x) {
     x ^= x >> 30; x *= 0xbf58476d1ce4e5b9ULL;

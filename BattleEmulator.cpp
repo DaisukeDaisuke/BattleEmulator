@@ -46,6 +46,8 @@ constexpr int kaisinnP = 200;
 #elif defined(erusionn_lv21)
 constexpr int kaisinnP = 500;
 constexpr double ShieldGuardP = 2.5;
+// 装備値とは別の補正。シャルマナ・エルシオンと同じ実効率で、0x021586fc は 4 まで成功、5 で被弾。
+constexpr double EffectiveShieldGuardP = ShieldGuardP + 2.0;
 constexpr double mitoreP = 0.2200;
 constexpr int Ally_Level = 21;
 #endif
@@ -441,12 +443,11 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
         }
 
         int enemyAction = ProcessEnemyRandomAction2B(position);
-        if (enemyAction == ATTACK_ENEMY) {
-            (*position)++; //0x02156874
-            (*position) += 2; //0x0216139c && 0x021613b0
+        if (!players[1].rage && (enemyAction == ATTACK_ENEMY || enemyAction == CLAW_SLASH)) {
+            (*position)++; //0x02156874 怒り中は対象固定
         }
-        if (enemyAction == CLAW_SLASH) {
-            (*position)++; //0x02156874
+        if (enemyAction == ATTACK_ENEMY) {
+            (*position) += 2; //0x0216139c && 0x021613b0
         }
         if (enemyAction == WAR_CRY) {
             (*position) += 2;
@@ -583,6 +584,9 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                 }
 
                 Player::reduceHp(players[0], basedamage);
+                if (players[1].rage && --players[1].rageTurns <= 0) {
+                    players[1].rage = false;
+                }
 
                 //--------start_FUN_021594bc-------
                 if (Player::isPlayerAlive(players[0]) && Player::isPlayerAlive(players[1])) {
@@ -865,6 +869,17 @@ constexpr auto chargeTenths = [] {
     return table;
 }();
 
+static void processCriticalRage(int *position, Player &enemy) {
+    const int roll = lcg::getPercent<100>(position); // 0x021eb8c8
+    if (enemy.rage) return; // 怒り中は期間を再抽選しない
+    const int turns = lcg::intRangeRand(position, 2, 4); // 0x021eb8f0
+    // アノンでは 43, 50, 53 で成功、97 で失敗。境界は未確定のためシャルマナ・ゴレオンと同じ率を使う。
+    if (roll < 75) {
+        enemy.rage = true;
+        enemy.rageTurns = turns;
+    }
+}
+
 constexpr double Enemy_TensionTable[4] = {1.3, 2.0, 3.0, 4.5};
 constexpr double Ally_TensionTable[4] = {1.5, 2.5, 4.0, 6.0};
 
@@ -1024,18 +1039,12 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
             if (!players[attacker].specialCharge) {
                 (*position)++; //関係ない
             }
-            //0x021eb8c8, randIntRange: 0x021eb8f0 怒り狂っている場合←の消費が発生しない。
+            (*position)++; // 0x021eb8c8
             if (!players[1].rage) {
-                (*position)++;
+                (*position)++; // 0x021eb8f0 怒り中は期間を再抽選しない
             }
-            (*position)++; //?
             if (kaisinn) {
-                if (!players[1].rage) {
-                    (*position)++; //会心時特殊処理　0x021e54fc
-                    (*position)++; //会心時特殊処理　0x021eb8c8
-                } else {
-                    (*position)++; //会心時特殊処理　既に怒り狂ってる場合は1消費になる
-                }
+                processCriticalRage(position, players[1]);
             }
             if (!players[0].paralysis) {
                 if (!players[attacker].specialCharge && lcg::getPercent<100>(position) < 1) {
@@ -1113,7 +1122,7 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                 }
             }
             if (hasKaisinn) {
-                (*position) += 2;
+                processCriticalRage(position, players[1]);
             }
             if (preHP[1] > 0) {
                 if (!players[attacker].specialCharge && lcg::getPercent<100>(position) < 1) {
@@ -1305,7 +1314,7 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                 if (!players[defender].acrobaticStar && lcg::getPercent<100>(position) < 2) {
                     kaihi = true;
                 }
-                if (!kaihi && lcg::getPercent<100>(position) < ShieldGuardP) {
+                if (!kaihi && lcg::getPercent<100>(position) < EffectiveShieldGuardP) {
                     tate = true;
                 }
             }
@@ -1412,18 +1421,12 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
             if (!players[attacker].specialCharge) {
                 (*position)++; //関係ない
             }
-            //0x021eb8c8, randIntRange: 0x021eb8f0 怒り狂っている場合←の消費が発生しない。
+            (*position)++; // 0x021eb8c8
             if (!players[1].rage) {
-                (*position)++;
+                (*position)++; // 0x021eb8f0 怒り中は期間を再抽選しない
             }
-            (*position)++; //?
             if (kaisinn) {
-                if (!players[1].rage) {
-                    (*position)++; //会心時特殊処理　0x021e54fc
-                    (*position)++; //会心時特殊処理　0x021eb8c8
-                } else {
-                    (*position)++; //会心時特殊処理　既に怒り狂ってる場合は1消費になる
-                }
+                processCriticalRage(position, players[1]);
             }
             if (!players[0].paralysis && !players[0].sleeping) {
                 if (!players[attacker].specialCharge && lcg::getPercent<100>(position) < 1) {
@@ -1445,7 +1448,8 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
             if (baseDamage != 0) {
                 (*position)++; //不明 0x021e54fc
             }
-            baseDamage = static_cast<int>(std::round(players[attacker].maxHp * 0.4));
+            // ゴスペルソングの回復量は最低75 (0x021e1cc4)。
+            baseDamage = std::max(75, static_cast<int>(std::round(players[attacker].maxHp * 0.4)));
             resetCombo(NowState);
             players[0].specialCharge = false;
             break;
@@ -1532,12 +1536,7 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
             (*position)++; //目を覚ました
             (*position)++; //不明
             if (kaisinn) {
-                if (!players[1].rage) {
-                    (*position)++; //会心時特殊処理　0x021e54fc
-                    (*position)++; //会心時特殊処理　0x021eb8c8
-                } else {
-                    (*position)++; //会心時特殊処理　既に怒り狂ってる場合は1消費になる
-                }
+                processCriticalRage(position, players[1]);
             }
             if (players[defender].hp - baseDamage >= 0) {
                 if (!players[attacker].specialCharge && lcg::getPercent<100>(position) < 1) {
