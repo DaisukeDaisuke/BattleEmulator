@@ -49,6 +49,8 @@ constexpr int kaisinnP = 200;
 #elif defined(gureinaru)
 constexpr int kaisinnP = 500;
 constexpr double ShieldGuardP = 4.5;
+// 装備値とは別の補正。ガドンゴ・ゴレオンと同じ実効率で、0x021586fc は 6 まで成功、7 で被弾。
+constexpr double EffectiveShieldGuardP = ShieldGuardP + 2.0;
 constexpr int Ally_Level = 47;
 #endif
 constexpr double Enemy_level = 41.0;
@@ -1191,7 +1193,7 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                             // = 10%
                             kaihi = true;
                         }
-                        if (!kaihi && lcg::getPercent<100>(position) < ShieldGuardP) {
+                        if (!kaihi && lcg::getPercent<100>(position) < EffectiveShieldGuardP) {
                             //TODO 盾の条件調べる 盾ガード
                             tate = true;
                         }
@@ -1356,7 +1358,7 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
             (*position)++; //関係ない 0x021ec6f8
             if (!players[0].paralysis && !players[0].sleeping) {
                 //TODO
-                if (lcg::getPercent<100>(position) < ShieldGuardP) {
+                if (lcg::getPercent<100>(position) < EffectiveShieldGuardP) {
                     //盾ガード 0x021586fc
                     tate = true;
                 }
@@ -1527,7 +1529,7 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                 if (!players[defender].acrobaticStar && lcg::getPercent<100>(position) < 2) {
                     kaihi = true;
                 }
-                if (!kaihi && lcg::getPercent<100>(position) < ShieldGuardP) {
+                if (!kaihi && lcg::getPercent<100>(position) < EffectiveShieldGuardP) {
                     tate = true;
                 }
             }
