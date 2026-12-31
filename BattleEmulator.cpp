@@ -440,9 +440,7 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
         //途中で解除してもいいように2回チェックする
         if (players[0].sleeping) {
             actionTable = SLEEPING;
-        } else if (!players[0].paralysis && !inactiveCarriedIntoTurn &&
-                   (actionTable == MERCURIAL_THRUST || actionTable == FLEE_ALLY)) {
-            // A blocked escape is announced before the enemy acts, regardless of speed.
+        } else if (!players[0].paralysis && actionTable == BattleEmulator::MERCURIAL_THRUST) {
             player0_has_initiative = true;
         }
 
