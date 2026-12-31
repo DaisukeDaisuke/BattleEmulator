@@ -1,0 +1,11 @@
+/.idea
+/cmake-build-debug
+/newDirectory.zip
+/cmake-build-debug-mingw
+/cmake-build-release-mingw
+/cmake-build-relwithdebinfo-mingw
+/cmake-build-release
+/.vs
+/out
+/public
+/interface-design-main
