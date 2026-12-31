@@ -939,6 +939,20 @@ echo implode(", ", $results);
 */
 
 
+// さみだれづきも会心が出た行動の終了時に一度だけ、攻撃を受けた敵が怒る。
+static void processCriticalRage(int *position, Player &enemy) {
+	if (enemy.rage) {
+		(*position)++; // 0x021eb8f0 のみ
+		return;
+	}
+	const int roll = lcg::getPercent<100>(position); // 0x021eb8c8
+	const int turns = lcg::intRangeRand(position, 2, 4); // 0x021eb8f0
+	if (roll < 75) {
+		enemy.rage = true;
+		enemy.rageTurns = turns;
+	}
+}
+
 /**
  * @brief 各種バトルアクションを実行する関数。
  *
@@ -1338,13 +1352,7 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
 				}
 			}
 			if (hasKaisinn) {
-				auto p = lcg::getPercent<100>(position);
-				auto turns2 = lcg::intRangeRand(position, 3, 4);
-				if (p < 75) {
-					players[attacker].rage = true;
-					players[attacker].rageTurns = turns2;
-				}
-				//(*position) += 2;
+				processCriticalRage(position, players[defender]);
 			}
 			if (preHP[1] > 0) {
 				if (!players[attacker].specialCharge && lcg::getPercent<100>(position) < 1) {
@@ -1747,6 +1755,10 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
 					tmp1 = tmp * lcg::floatRand<15, 20, 10>(position);
 				} else {
 					tmp1 = OffensivePower * lcg::floatRand<95, 105, 100>(position);
+					// いなずまのやりの通常攻撃は会心側の候補にも雷属性が乗る。
+					if (OffensivePower == EQUIPPED_ATK) {
+						tmp1 *= 1.1;
+					}
 				}
 			}
 
@@ -1789,18 +1801,7 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
 				baseDamage = 0;
 			}
 			if (kaisinn) {
-				if (!players[1].rage) {
-					auto p = lcg::getPercent<100>(position);
-					auto turns2 = lcg::intRangeRand(position, 3, 4);
-					if (p < 75) {
-						players[attacker].rage = true;
-						players[attacker].rageTurns = turns2;
-					}
-					// (*position)++; //会心時特殊処理　0x021e54fc
-					// (*position)++; //会心時特殊処理　0x021eb8c8
-				} else {
-					(*position)++; //会心時特殊処理　既に怒り狂ってる場合は1消費になる
-				}
+				processCriticalRage(position, players[defender]);
 			}
 			if (players[defender].hp - baseDamage >= 0) {
 				if (!players[attacker].specialCharge && lcg::getPercent<100>(position) < 1) {
