@@ -29,7 +29,7 @@ public:
     static constexpr int UNKNOWN_ACTION = 0;
     static constexpr int ACTION_ID_MASK = 0xffff;
     static constexpr int ACTION_BARE_HANDS = 1 << 16;
-    static constexpr int BareHandsATK = 53;
+    static constexpr int BareHandsATK = 49;
     static constexpr int ACTION_EQUIPMENT_CHANGED = 1 << 17;
 
     //2A

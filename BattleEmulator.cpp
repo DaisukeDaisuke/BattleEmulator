@@ -20,15 +20,14 @@
 thread_local int preHP[3] = {0, 0, 0};
 thread_local bool isFlee = false;
 
+#if defined(lv17_sp22_tamahane_atk125_def93) || defined(lv17_sp22_hagane_atk108_def93)
 #if defined(lv17_sp22_tamahane_atk125_def93)
 constexpr int EquippedATK = 121;
-constexpr double mitoreP = 0.0020;
-constexpr double kaisinnP = 500;
-constexpr double ShieldGuardP = 1.0;
-#elif defined(lv17_sp22_hagane_atk108_def93)
+#else
 constexpr int EquippedATK = 104;
-
-constexpr double mitoreP = 0.0020;
+#endif
+// 両装備とも 0x021588ec の抽選は消費するが、0でも 0x02158964 の見惚れ抽選には進まない。
+constexpr int mitoreP = 0;
 constexpr double kaisinnP = 500;
 constexpr double ShieldGuardP = 1.0;
 #elif defined(lv16_sp22_hagane_atk106)
@@ -46,7 +45,8 @@ constexpr double kaisinnP = 500;
 constexpr double ShieldGuardP = 1.0;
 #endif
 constexpr int BareHandsCriticalRate = 200; // 10000分率
-constexpr double DragonSlashKaisinnP = 100;
+constexpr double DragonSlashKaisinnP = kaisinnP / 2;
+constexpr int CrackKaisinnP = 100;
 constexpr double WooshSlashKaisinnP = kaisinnP / 5;
 
 void constexpr inline BattleEmulator::resetCombo(uint64_t *NowState) {
@@ -695,7 +695,7 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
             players[attacker].mp -= 3;
             (*position) += 2;
             (*position)++; //関係ない 0x021ec6f8
-            if (lcg::getPercent<10000>(position) < DragonSlashKaisinnP) {
+            if (lcg::getPercent<10000>(position) < CrackKaisinnP) {
                 kaisinn = true;
             }
             (*position)++; //盾 0x021586fc
