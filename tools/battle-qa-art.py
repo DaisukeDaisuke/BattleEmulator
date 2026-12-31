@@ -256,12 +256,52 @@ save(
     "The nearest frame boundary is 66,960,210.9375. The seed lies 43.9375 ticks before it, inside the accepted interval from minus 72 to minus 8 ticks.",
 )
 
-# Hypothetical 30-second gap measured by the external timer. Match the
-# integer rounding in querySeedRanges; the diagram prints inclusive ends.
+# The same 30-second example feeds the timestamp and seed-window diagrams.
+# querySeedRanges subtracts two perfNow readings before converting ms to µs.
+start_ms, end_ms = 12_000, 42_000
+delta_us = (end_ms - start_ms) * 1000
+seconds = delta_us // 1_000_000
+numerator = delta_us * clock_hz
+denominator = 1_000_000 * frame_clocks
+estimated = numerator / denominator
+frames = (numerator + denominator // 2) // denominator
+
+group("timestamps")
+left(32, 38, "Two readings on the same clock", 20, "ink", True)
+text(688, 38, "Manual or BGM", 16, "dim", False, "end")
+for x, name, stamp in [(110, "Reference battle", start_ms), (610, "Next battle", end_ms)]:
+    text(x, 84, name, 17, "ink", True)
+    text(x, 112, f"{stamp:,} ms", 18, "blue", True)
+    line(x, 126, x, 154, "blue")
+    dot(x, 140, "blue", 5)
+arrow(114, 140, 602, 140, "blue")
+text(360, 124, f"Δt = {delta_us:,} µs", 18, "blue", True)
+text(360, 188, f"{delta_us:,} µs ÷ {denominator / clock_hz:,.3f} µs per frame", 18, "ink")
+end()
+line(32, 212, 688, 212, "edge", 1)
+group("nearest-frame")
+left(32, 249, "Round to the nearest frame", 18, "ink", True)
+low = int(estimated)
+marker = round(86 + (estimated - low) * 548, 2)
+rect(360, 300, 274, 30, "mint", r=2)
+line(86, 315, 634, 315)
+for x, value in [(86, f"{low:,}"), (360, f"{low:,}.5"), (634, f"{low + 1:,}")]:
+    line(x, 295, x, 335, "dim" if x != 634 else "green")
+    text(x, 360, value, 17, "dim" if x != 634 else "green", True)
+text(marker, 287, f"{estimated:,.3f}", 18, "blue", True)
+dot(marker, 315, "blue", 6)
+arrow(marker + 10, 315, 632, 315, "green", 3)
+text(360, 404, f"Estimated gap: {frames:,} frames", 20, "green", True)
+end()
+save(
+    "frame-estimate",
+    431,
+    "From two timestamps to an estimated frame count",
+    "Readings of 12,000 and 42,000 milliseconds are 30,000,000 microseconds apart. The gap spans 1,794.783 frames, closer to 1,795 than to 1,794.",
+)
+
+# The predicted seed windows below show inclusive endpoints.
 group("elapsed-time")
-seconds = 30
-estimated = seconds * clock_hz / frame_clocks
-frames = round(estimated)
 left(32, 38, "Next encounter", 20, "ink", True)
 text(688, 38, f"Reference seed: {morag_seed:,}", 17, "dim", False, "end")
 rect(32, 61, 656, 64, "sky")

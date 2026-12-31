@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="431" viewBox="0 0 720 431" role="img" aria-labelledby="title desc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" text-anchor="middle">
+  <title id="title">From two timestamps to an estimated frame count</title>
+  <desc id="desc">Readings of 12,000 and 42,000 milliseconds are 30,000,000 microseconds apart. The gap spans 1,794.783 frames, closer to 1,795 than to 1,794.</desc>
+  <rect x="0.5" y="0.5" width="719" height="430" rx="12" fill="#0d1117" stroke="#384351"/>
+  <g id="timestamps">
+    <text x="32" y="38" fill="#f0f6fc" font-size="20" font-weight="700" text-anchor="start">Two readings on the same clock</text>
+    <text x="688" y="38" fill="#a8b8cb" font-size="16" text-anchor="end">Manual or BGM</text>
+    <text x="110" y="84" fill="#f0f6fc" font-size="17" font-weight="700">Reference battle</text>
+    <text x="110" y="112" fill="#79c0ff" font-size="18" font-weight="700">12,000 ms</text>
+    <path d="M110 126L110 154" fill="none" stroke="#79c0ff" stroke-width="2"/>
+    <circle cx="110" cy="140" r="5" fill="#79c0ff"/>
+    <text x="610" y="84" fill="#f0f6fc" font-size="17" font-weight="700">Next battle</text>
+    <text x="610" y="112" fill="#79c0ff" font-size="18" font-weight="700">42,000 ms</text>
+    <path d="M610 126L610 154" fill="none" stroke="#79c0ff" stroke-width="2"/>
+    <circle cx="610" cy="140" r="5" fill="#79c0ff"/>
+    <path d="M114 140L593.0 140.0" fill="none" stroke="#79c0ff" stroke-width="2"/>
+    <path d="M602 140L593 135.3L593 144.7Z" fill="#79c0ff"/>
+    <text x="360" y="124" fill="#79c0ff" font-size="18" font-weight="700">Δt = 30,000,000 µs</text>
+    <text x="360" y="188" fill="#f0f6fc" font-size="18">30,000,000 µs ÷ 16,715.113 µs per frame</text>
+  </g>
+  <path d="M32 212L688 212" fill="none" stroke="#384351" stroke-width="1"/>
+  <g id="nearest-frame">
+    <text x="32" y="249" fill="#f0f6fc" font-size="18" font-weight="700" text-anchor="start">Round to the nearest frame</text>
+    <rect x="360" y="300" width="274" height="30" rx="2" fill="#0b332d"/>
+    <path d="M86 315L634 315" fill="none" stroke="#8296af" stroke-width="2"/>
+    <path d="M86 295L86 335" fill="none" stroke="#a8b8cb" stroke-width="2"/>
+    <text x="86" y="360" fill="#a8b8cb" font-size="17" font-weight="700">1,794</text>
+    <path d="M360 295L360 335" fill="none" stroke="#a8b8cb" stroke-width="2"/>
+    <text x="360" y="360" fill="#a8b8cb" font-size="17" font-weight="700">1,794.5</text>
+    <path d="M634 295L634 335" fill="none" stroke="#56dfbc" stroke-width="2"/>
+    <text x="634" y="360" fill="#56dfbc" font-size="17" font-weight="700">1,795</text>
+    <text x="515.06" y="287" fill="#79c0ff" font-size="18" font-weight="700">1,794.783</text>
+    <circle cx="515.06" cy="315" r="6" fill="#79c0ff"/>
+    <path d="M525.06 315L623.0 315.0" fill="none" stroke="#56dfbc" stroke-width="3"/>
+    <path d="M632 315L623 310.3L623 319.7Z" fill="#56dfbc"/>
+    <text x="360" y="404" fill="#56dfbc" font-size="20" font-weight="700">Estimated gap: 1,795 frames</text>
+  </g>
+</svg>

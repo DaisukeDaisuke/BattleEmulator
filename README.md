@@ -186,6 +186,11 @@ With two manual timestamps or two battle-BGM detections, the browser's monotonic
 \hat{k}=\mathrm{round}\left(\frac{\Delta t\cdot33,513,982}{10^6\cdot560190}\right)
 ```
 
+![Two readings 30,000,000 microseconds apart span 1,794.783 frames. The nearest whole frame count is 1,795.](./image/qa/frame-estimate-dark.svg#gh-dark-mode-only)
+![Two readings 30,000,000 microseconds apart span 1,794.783 frames. The nearest whole frame count is 1,795.](./image/qa/frame-estimate-light.svg#gh-light-mode-only)
+
+[Timestamp difference and frame rounding](./public/app.js#L1333-L1342)
+
 For example, suppose the next encounter starts exactly 30 seconds after the Morag demo. That is about 1,794.783 frames. We try 1,795 frames, plus one frame earlier and one later. For each of these three frame counts, we convert the **whole elapsed interval** to ticks, round once, and add the reference seed:
 
 ```math
