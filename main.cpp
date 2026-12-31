@@ -15,6 +15,9 @@
 #include "ActionOptimizer.h"
 #include "EnhancedCostCalculator.h"
 #include "NusisamaSearch.h"
+#ifdef DEBUG3
+#include <random>
+#endif
 
 #ifdef DEBUG
 
@@ -1092,11 +1095,19 @@ int main(int argc, char* argv[]){
 #ifdef DEBUG3
 	uint64_t time1 = 0x04a1ff382;
 
-	auto counter = 0;
-	int actions[350] = {0};
-	actions[counter++] = BattleEmulator::BUFF;
-	//actions[counter++] = BattleEmulator::PSYCHE_UP_ALLY;
-	actions[counter] = -1;
+	// Sample without replacement: even five commands fit the initial MP/items.
+	std::mt19937 random(std::random_device{}());
+	int actions[350] = {
+		BattleEmulator::ATTACK_ALLY, BattleEmulator::HEAL, BattleEmulator::DEFENCE,
+		BattleEmulator::BUFF, BattleEmulator::MAGIC_MIRROR, BattleEmulator::MORE_HEAL,
+		BattleEmulator::DOUBLE_UP, BattleEmulator::MULTITHRUST, BattleEmulator::FULLHEAL,
+		BattleEmulator::DEFENDING_CHAMPION, BattleEmulator::MERCURIAL_THRUST,
+		BattleEmulator::THUNDER_THRUST, BattleEmulator::SPECIAL_MEDICINE,
+		BattleEmulator::FLEE_ALLY, BattleEmulator::PSYCHE_UP_ALLY,
+		BattleEmulator::INSULATE, BattleEmulator::FUBAAHA
+	};
+	std::shuffle(actions, std::find(actions, actions + 350, 0), random);
+	actions[std::uniform_int_distribution<int>(1, 5)(random)] = -1;
 
 	std::stringstream ss;
 	SearchRequest(copiedPlayers, time1, actions, false, ss);

@@ -8,6 +8,7 @@ struct NusisamaState {
     uint64_t nowState = 0;
     int rngPosition = 1;
     int resultPosition = 0; // BattleResult records, NOT the RNG cursor.
+    int equipmentChanges = 0;
 };
 
 struct NusisamaResult {
@@ -33,7 +34,7 @@ struct NusisamaResult {
 class NusisamaSearch {
 public:
     static constexpr int DefaultVariant = 6;
-    static constexpr int DefaultBudgetMs = 1000;
+    static constexpr int DefaultBudgetMs = 1500;
     // maxTotalTurns is an absolute turn horizon; -1 means prefix + 40 (<= 90).
     static NusisamaResult Run(const Player initial[2], uint64_t seed,
         const int32_t prefix[350], int prefixLength,

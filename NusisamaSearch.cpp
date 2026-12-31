@@ -15,8 +15,10 @@
 namespace {
 using Clock = std::chrono::steady_clock;
 constexpr uint32_t NoPath = UINT32_MAX;
+using B = BattleEmulator;
 constexpr int Actions[] = {
     BattleEmulator::ACTION_SPEAR | BattleEmulator::MULTITHRUST,
+    BattleEmulator::ACTION_SPEAR | BattleEmulator::THUNDER_THRUST,
     BattleEmulator::PSYCHE_UP_ALLY,
     BattleEmulator::DOUBLE_UP, BattleEmulator::BUFF,
     BattleEmulator::SPECIAL_MEDICINE, BattleEmulator::GOSPEL_SONG,
@@ -65,6 +67,29 @@ uint64_t fingerprint(const NusisamaState &s) {
             h = (h ^ uint32_t(x)) * 0xd6e8feb86659fd93ULL;
     }
     return mix(h ^ uint32_t(s.resultPosition));
+}
+
+// The fixed input may contain e.g. a heal at full HP or a failed attempt
+// to reach super-high tension. Do not apply search preferences to it.
+bool available(const NusisamaState &s, int action) {
+    const auto &p = s.players[0];
+    if (p.hp <= 0 || s.players[1].hp <= 0 || B::requestedAttack(action, p.defaultATK) < 0) return false;
+    if (p.paralysis || p.sleeping || p.inactive) return action == B::ATTACK_ALLY;
+    switch (action & 0xffff) {
+        case B::ATTACK_ALLY: case B::MERCURIAL_THRUST: case B::DEFENCE:
+        case B::FLEE_ALLY: case B::DOUBLE_UP: case B::PSYCHE_UP_ALLY: return true;
+        case B::HEAL: return p.mp >= 2;
+        case B::BUFF: case B::DEFENDING_CHAMPION: return p.mp >= 3;
+        case B::MIDHEAL: case B::INSULATE: case B::MAGIC_MIRROR: case B::MULTITHRUST: return p.mp >= 4;
+        case B::MORE_HEAL: case B::FUBAAHA: case B::THUNDER_THRUST: return p.mp >= 8;
+        case B::FULLHEAL: return p.mp >= 24;
+        case B::SPECIAL_MEDICINE: return p.SpecialMedicineCount > 0;
+        case B::SAGE_ELIXIR: return p.SageElixirCount > 0;
+        case B::ELFIN_ELIXIR: return p.ElfinElixirCount > 0;
+        case B::MAGIC_WATER: return p.MagicWaterCount > 0;
+        case B::GOSPEL_SONG: return p.specialCharge && !p.dirtySpecialCharge && p.specialChargeTurn >= 1;
+        default: return false;
+    }
 }
 
 bool effective(const NusisamaState &before, const NusisamaState &after, int action) {
@@ -179,31 +204,33 @@ struct Context {
         const int turn = turnOf(s);
         scratch[turn] = action;
         transitionLog.clear();
+        const int previous = s.players[0].defaultATK;
         BattleEmulator::Main(&s.rngPosition, 1, scratch.data(), s.players,
             &transitionLog, seed, nullptr, nullptr, -1, &s.nowState);
+        s.equipmentChanges += previous != s.players[0].defaultATK;
         s.resultPosition += transitionLog.position;
         ++result.expanded;
     }
     void consider(const Node &n, const std::vector<Link> &links) {
         if (n.state.players[1].hp != 0 || n.state.resultPosition > bestPosition || expired()) return;
-        const auto suffix = pathOf(n, links);
         if (n.state.resultPosition == bestPosition &&
-            (suffix.size() > bestSuffix.size() ||
-            (suffix.size() == bestSuffix.size() &&
-                n.state.players[0].hp <= result.finalState.players[0].hp))) return;
+            n.state.equipmentChanges >= result.finalState.equipmentChanges) return;
+        const auto suffix = pathOf(n, links);
         auto actions = result.actions;
         const int length = result.prefixLength + int(suffix.size());
         std::copy(suffix.begin(), suffix.end(), actions.begin() + result.prefixLength);
         std::fill(actions.begin() + length, actions.end(), -1);
         NusisamaState exact;
         if (!NusisamaSearch::Replay(initial, seed, actions.data(), length, exact, verificationLog) ||
+            exact.players[0].hp <= 0 || exact.players[1].hp != 0 || turnOf(exact) != length ||
             !NusisamaSearch::SameState(exact, n.state) ||
             !NusisamaSearch::VerifySuffix(seed, result.root, actions.data(),
                 result.prefixLength, length, exact, verificationLog)) {
             ++result.rejectedReplay;
             return;
         }
-        if (expired()) return;
+        if (expired() || std::tie(verificationLog.position, exact.equipmentChanges) >=
+                std::tie(bestPosition, result.finalState.equipmentChanges)) return;
         const double when = elapsed();
         if (!result.victory) result.firstVictoryMs = when;
         bestPosition = exact.resultPosition;
@@ -341,6 +368,176 @@ bool beam(Context &ctx, const Config &cfg, size_t width,
     return !pruned;
 }
 
+// Relax the fight into an offensive planning problem: with t attacks/setup
+// turns left, should we spend the current tension, charge, or use Double Up?
+// Assume successful Thunder Thrusts and good four-hit rolls; ignore incoming
+// hits, MP and buff expiry rolls. This is a ranking model, NOT a damage bound.
+struct Assault {
+    static constexpr int Horizon = 12;
+    int damage[Horizon + 1][5][6]{};
+
+    explicit Assault(int defence) {
+        constexpr int scale[] = {10, 15, 25, 40, 60};
+        for (int t = 1; t <= Horizon; ++t) {
+            const auto &prev = damage[t - 1];
+            for (int q = 0; q <= 4; ++q) for (int b = 0; b <= 5; ++b) {
+                const int attack = b ? B::SpearATK * 3 / 2 : B::SpearATK;
+                const int hit = (2 * attack - defence) / 8;
+                const int multi = 4 * (hit * scale[q] / 10 + 6 * q);
+                const int thrust = B::SpearATK * scale[q] / 10 + 6 * q;
+                const int left = std::max(0, b - 1);
+                int best = std::max(multi, thrust) + prev[0][left];
+                if (q < 4) best = std::max(best, prev[q + 1][left]);
+                if (!b) best = std::max(best, prev[q][5]);
+                damage[t][q][b] = best;
+            }
+        }
+    }
+
+    int potential(const Player &p, int turns) const {
+        int buff = p.AtkBuffLevel == 2 ? std::clamp(p.AtkBuffTurn, 1, 5) : 0;
+        return damage[turns][p.TensionLevel][buff];
+    }
+
+    int rank(const NusisamaState &s, int changeCost) const {
+        const auto &p = s.players[0];
+        const int hp = s.players[1].hp;
+        int t = 1;
+        while (t < Horizon && potential(p, t) < hp) ++t;
+        // Interpolate the last attack. In particular don't give the full
+        // value of another SHT cycle when one ordinary thrust would win.
+        const int high = potential(p, t), low = potential(p, t - 1);
+        const int reach = 360 * (high - hp) / std::max(360, high - low);
+        const int guard = p.BuffLevel * std::clamp(p.BuffTurns + 1, 1, std::min(5, t));
+        const int survival = p.hp + guard * 26 + (p.TensionLevel == 4 ? 55 : 0);
+        const int sustain = std::min(p.mp, 64) + (p.specialCharge ? 20 : 0);
+        return reach - 360 * t + (t == 1 ? survival / 4 : survival) + sustain
+             - changeCost * s.equipmentChanges;
+    }
+};
+
+// A layer is compressed by tactical phase and RNG stream, not by exact
+// transposition. Keep the best tradeoff in each bucket; e.g. different HP,
+// camera cells or durations may still have different futures. All retained
+// states are complete Main snapshots, including the actual camera state.
+uint64_t bucket(const NusisamaState &s, bool fine) {
+    const Player &p = s.players[0];
+    uint64_t key = s.rngPosition;
+    key = key * 5 + p.TensionLevel;
+    key = key * 5 + (p.BuffLevel + 2);
+    key = key * 2 + (p.AtkBuffLevel == 2);
+    key = key * 2 + p.specialCharge;
+    key = key * 5 + s.players[1].rageTurns;
+    if (fine) {
+        key = key * 6 + ((s.nowState >> 8) & 15);
+        key = key * 32 + s.players[1].hp / 160;
+        key = key * 4 + std::clamp(p.BuffTurns / 2, 0, 3);
+    }
+    return mix(key);
+}
+
+enum class Pass { Setup, Conserve, Diverse, Finish };
+
+void frontier(Context &ctx, const Assault &plan, size_t width, int changeCost, Pass pass) {
+    const bool fine = pass == Pass::Finish;
+    // Offensive commands are first so the last layer needs no setup moves.
+    constexpr int attacks[] = {B::ACTION_SPEAR | B::THUNDER_THRUST,
+        B::ACTION_SPEAR | B::MULTITHRUST, B::ACTION_SPEAR | B::ATTACK_ALLY,
+        B::ACTION_SPEAR | B::MERCURIAL_THRUST};
+    constexpr int support[] = {B::PSYCHE_UP_ALLY, B::BUFF, B::DOUBLE_UP,
+        B::FULLHEAL, B::MORE_HEAL, B::SPECIAL_MEDICINE, B::GOSPEL_SONG,
+        B::DEFENDING_CHAMPION, B::DEFENCE, B::MIDHEAL, B::HEAL, B::INSULATE,
+        B::MAGIC_MIRROR, B::FUBAAHA, B::FLEE_ALLY};
+    std::vector<Node> layer{{ctx.result.root}}, pool;
+    std::vector<Link> links;
+    std::vector<uint32_t> order, slots;
+    for (int turn = ctx.result.prefixLength; turn < ctx.maxTurns && !layer.empty(); ++turn) {
+        if (ctx.expired()) return;
+        pool.clear();
+        size_t cap = 128;
+        while (cap < layer.size() * 64) cap *= 2;
+        slots.assign(cap, NoPath);
+        for (const Node &parent : layer) {
+            if (ctx.expired()) return;
+            const auto &s = parent.state;
+            const auto &p = s.players[0];
+            // Every nonterminal turn here records two enemy slots and one
+            // hero slot. A first-strike finish records just the hero.
+            const int limit = ctx.bestPosition - (ctx.result.victory &&
+                s.equipmentChanges >= ctx.result.finalState.equipmentChanges);
+            if (s.resultPosition >= limit) continue;
+            const int left = std::min(ctx.maxTurns - turn, (limit - s.resultPosition - 1) / 3 + 1);
+            auto expand = [&](int action) {
+                if (!NusisamaSearch::Legal(s, action) || !NusisamaSearch::Safe(p, action)) return;
+                Node n{ s }; n.path = parent.path; n.action = action;
+                ctx.step(n.state, action);
+                if (!n.state.players[0].hp || !effective(s, n.state, action)) return;
+                if (n.state.players[1].hp == 0) { ctx.consider(n, links); return; }
+                if (left <= 1 || n.state.resultPosition >= ctx.bestPosition) return;
+                // Heuristic endgame cut, with room for above-average rolls.
+                if (left <= Assault::Horizon) {
+                    const int reach = plan.potential(n.state.players[0], left - 1);
+                    if (n.state.players[1].hp > reach + reach / 5 + 60) return;
+                }
+                n.score = plan.rank(n.state, changeCost);
+                n.hash = bucket(n.state, fine);
+                size_t i = n.hash & (cap - 1);
+                while (slots[i] != NoPath) {
+                    auto &other = pool[slots[i]];
+                    if (other.hash == n.hash) {
+                        if (n.score > other.score) other = n;
+                        ++ctx.result.duplicates;
+                        return;
+                    }
+                    i = (i + 1) & (cap - 1);
+                }
+                slots[i] = uint32_t(pool.size());
+                pool.push_back(n);
+            };
+            for (int a : attacks) expand(a);
+            if (pass != Pass::Conserve) {
+                for (int gear : {B::ACTION_UMINARI, B::ACTION_GANANN, B::ACTION_BARE_HANDS})
+                    expand(gear | B::ATTACK_ALLY);
+            } else if (p.defaultATK != B::SpearATK) expand(B::ATTACK_ALLY);
+            if (left == 1) continue;
+            for (int a : support) expand(a);
+            // With raised defence, changing the weapon can move the self-
+            // targeted roll across a damage threshold, even on setup turns.
+            if (p.BuffLevel > 0) {
+                // Ganann crosses the threshold between the first and second
+                // Buff, unlike bare hands (below both) or spear (above both).
+                if (pass == Pass::Setup && p.BuffLevel == 1 && p.defaultATK != B::GanannATK)
+                    expand(B::ACTION_GANANN | B::BUFF);
+                const int gear = p.defaultATK * 2 > p.def ? B::ACTION_BARE_HANDS : B::ACTION_SPEAR;
+                if (pass != Pass::Conserve || gear == B::ACTION_SPEAR) {
+                    for (int a : {B::PSYCHE_UP_ALLY, B::DOUBLE_UP, B::BUFF, B::FULLHEAL}) expand(gear | a);
+                }
+            }
+            if (p.mp < 32) {
+                expand(B::SAGE_ELIXIR); expand(B::ELFIN_ELIXIR); expand(B::MAGIC_WATER);
+            }
+        }
+        if (ctx.expired()) return;
+        order.resize(pool.size()); std::iota(order.begin(), order.end(), 0);
+        const auto better = [&](uint32_t a, uint32_t b) {
+            return pool[a].score != pool[b].score ? pool[a].score > pool[b].score : pool[a].hash < pool[b].hash;
+        };
+        if (order.size() > width) {
+            std::nth_element(order.begin(), order.begin() + width, order.end(), better);
+            order.resize(width);
+        }
+        std::sort(order.begin(), order.end(), better);
+        layer.clear();
+        for (auto i : order) {
+            Node &n = pool[i];
+            links.push_back({n.path, n.action});
+            n.path = uint32_t(links.size() - 1);
+            layer.push_back(n);
+        }
+    }
+    ctx.result.completedWidth = int(width);
+}
+
 void repair(Context &ctx, const Config &cfg, size_t width) {
     if (!ctx.result.victory) return;
     for (int tail : {3, 5, 7}) {
@@ -393,43 +590,30 @@ bool NusisamaSearch::SamePlayer(const Player &a, const Player &b) {
 }
 bool NusisamaSearch::SameState(const NusisamaState &a, const NusisamaState &b) {
     return a.rngPosition == b.rngPosition && a.nowState == b.nowState &&
-        a.resultPosition == b.resultPosition && SamePlayer(a.players[0], b.players[0]) &&
+        a.resultPosition == b.resultPosition && a.equipmentChanges == b.equipmentChanges &&
+        SamePlayer(a.players[0], b.players[0]) &&
         SamePlayer(a.players[1], b.players[1]);
 }
 
 bool NusisamaSearch::Legal(const NusisamaState &s, int action) {
     const auto &p = s.players[0];
-    if (BattleEmulator::requestedAttack(action, p.defaultATK) < 0) return false;
+    if (!available(s, action)) return false;
     switch (action & 0xffff) {
-        case BattleEmulator::ATTACK_ALLY:
-        case BattleEmulator::MERCURIAL_THRUST: return true;
-        case BattleEmulator::HEAL: return p.mp >= 2;
-        case BattleEmulator::FUBAAHA: return p.InsulateLevel < 2 && p.mp >= 8;
-        case BattleEmulator::MIDHEAL: return p.hp / p.maxHp < .7 && p.mp >= 4;
-        case BattleEmulator::DEFENDING_CHAMPION: return p.mp >= 3;
-        case BattleEmulator::MAGIC_MIRROR: return p.mp >= 4 && p.MagicMirrorTurn <= 2;
-        case BattleEmulator::MORE_HEAL: return p.mp >= 8;
-        case BattleEmulator::FULLHEAL: return p.mp >= 24;
-        case BattleEmulator::SPECIAL_MEDICINE: return p.SpecialMedicineCount > 0;
-#if defined(RUBII)
-        case BattleEmulator::SAGE_ELIXIR: return p.SageElixirCount > 0;
-#endif
-        case BattleEmulator::FLEE_ALLY: return true;
-        case BattleEmulator::DOUBLE_UP: return p.AtkBuffLevel == 0;
-        case BattleEmulator::PSYCHE_UP_ALLY: return s.players[1].hp > 180 && p.TensionLevel <= 3;
-        case BattleEmulator::BUFF: return p.mp >= 3 && p.BuffLevel <= 1;
-        case BattleEmulator::MULTITHRUST: return p.mp >= 4;
-        case BattleEmulator::DEFENCE: return true;
-        case BattleEmulator::GOSPEL_SONG: return p.specialChargeTurn >= 1;
-        case BattleEmulator::INSULATE: return p.InsulateLevel <= 1 && p.InsulateTurns <= 2 && p.mp >= 4;
-        default: return false;
+        case B::FUBAAHA: return p.InsulateLevel < 2;
+        case B::MIDHEAL: return p.hp / p.maxHp < .7;
+        case B::MAGIC_MIRROR: return p.MagicMirrorTurn <= 2;
+        case B::DOUBLE_UP: return p.AtkBuffLevel == 0;
+        case B::PSYCHE_UP_ALLY: return s.players[1].hp > 180 && p.TensionLevel <= 3;
+        case B::BUFF: return p.BuffLevel <= 1;
+        case B::INSULATE: return p.InsulateLevel <= 1 && p.InsulateTurns <= 2;
+        default: return true;
     }
 }
 
 bool NusisamaSearch::Safe(const Player &p, int action) {
     // Do not exploit Main's pre-action FLEE skip while unable to act.
     // Nusisama2's four enemy moves cannot newly inflict these statuses.
-    return action != BattleEmulator::FLEE_ALLY || (!p.paralysis && !p.sleeping && !p.inactive);
+    return (action & 0xffff) != BattleEmulator::FLEE_ALLY || (!p.paralysis && !p.sleeping && !p.inactive);
 }
 
 bool NusisamaSearch::Replay(const Player initial[2], uint64_t seed,
@@ -443,7 +627,16 @@ bool NusisamaSearch::Replay(const Player initial[2], uint64_t seed,
         BattleEmulator::Main(&state.rngPosition, length, actions, state.players,
             &log, seed, nullptr, nullptr, -1, &state.nowState);
     state.resultPosition = log.position;
-    return true;
+    // Main records implicit spear equips too. A repeated flag is not a
+    // change. Cross-check this count against actual per-turn defaultATK.
+    int weapon = initial[0].defaultATK;
+    for (int i = 0; i < log.position; ++i) {
+        if (log.isEnemy[i]) continue;
+        const int next = BattleEmulator::requestedAttack(log.actions[i], weapon);
+        state.equipmentChanges += next != weapon;
+        weapon = next;
+    }
+    return state.players[0].hp == 0 || turnOf(state) == length;
 }
 
 bool NusisamaSearch::VerifySuffix(uint64_t seed, const NusisamaState &root,
@@ -461,6 +654,7 @@ bool NusisamaSearch::VerifySuffix(uint64_t seed, const NusisamaState &root,
         log.clear();
         BattleEmulator::Main(&s.rngPosition, 1, actions, s.players,
             &log, seed, nullptr, nullptr, -1, &s.nowState);
+        s.equipmentChanges += before.players[0].defaultATK != s.players[0].defaultATK;
         if (!effective(before, s, actions[i]) || s.resultPosition + log.position > replay.position) return false;
         for (int j = 0; j < log.position; ++j)
             if (!sameRecord(log, j, replay, s.resultPosition + j)) return false;
@@ -486,17 +680,34 @@ NusisamaResult NusisamaSearch::Run(const Player initial[2], uint64_t seed,
     for (int i = 0; i < prefixLength; ++i) if (prefix[i] == 0 || prefix[i] == -1) return ctx.result;
     ctx.result.prefixLength = ctx.result.length = prefixLength;
     std::copy_n(prefix, prefixLength, ctx.result.actions.begin());
+    NusisamaState checked;
+    std::copy_n(initial, 2, checked.players);
+    lcg::init(seed, true);
+    for (int i = 0; i < prefixLength && checked.players[0].hp > 0; ++i) {
+        if (!available(checked, prefix[i])) return ctx.result;
+        ctx.step(checked, prefix[i]);
+    }
+    ctx.result.expanded = 0;
     if (!Replay(initial, seed, ctx.result.actions.data(), prefixLength, ctx.result.root, ctx.result.replay))
         return ctx.result;
     ctx.result.finalState = ctx.result.root;
+    // A fatal enemy first strike may leave no hero record. Preserve the
+    // original loss log; never launch search from an incomplete prefix.
+    if (ctx.result.root.players[0].hp > 0 && !SameState(checked, ctx.result.root)) return ctx.result;
     ctx.result.inputValid = true;
-    if (ctx.result.root.players[1].hp == 0) {
+    if (ctx.result.root.players[1].hp == 0 && ctx.result.root.players[0].hp > 0) {
         ctx.result.victory = ctx.result.replayVerified = true;
         ctx.result.firstVictoryMs = ctx.result.bestVictoryMs = ctx.elapsed();
     } else if (ctx.result.root.players[0].hp > 0 && turnOf(ctx.result.root) == prefixLength &&
             prefixLength < horizon && budgetMs > 0 && !ctx.expired()) {
         const auto &cfg = Configs[variant >= 0 && variant < VariantCount() ? variant : DefaultVariant];
-        if (cfg.bestFirst) {
+        if (&cfg == &Configs[DefaultVariant]) {
+            const Assault plan(ctx.result.root.players[1].def);
+            frontier(ctx, plan, 96, 18, Pass::Setup);
+            frontier(ctx, plan, 768, 125, Pass::Conserve);
+            frontier(ctx, plan, 3072, 5, Pass::Diverse);
+            frontier(ctx, plan, 4096, 45, Pass::Finish);
+        } else if (cfg.bestFirst) {
             bestFirst(ctx, cfg);
         } else {
             for (size_t width = cfg.width; width <= 16384 && !ctx.expired(); width *= 4) {
