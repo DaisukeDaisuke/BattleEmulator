@@ -1086,8 +1086,12 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
             (*position)++; //関係ない
             (*position)++; //会心
             (*position)++; //回避
-            FUN_0207564c(position, players[attacker].defaultATK, players[attacker].def);
-            (*position)++; //不明
+            // 糸で動けない行動 (503) も自分を対象に判定する。実際の HP は変わらない。
+            baseDamage = FUN_0207564c(position, players[attacker].defaultATK, players[attacker].def);
+            if ((Id & ACTION_ID_MASK) != INACTIVE_ALLY || baseDamage != 0 ||
+                lcg::getPercent<2>(position) != 0) { //0x021e81a0
+                (*position)++; //0x021e54fc
+            }
             players[attacker].TensionLevel = 0;
             baseDamage = 0;
             break;
@@ -1252,6 +1256,11 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                     players[attacker].TensionLevel == 3 && lcg::getPercent<2>(position) == 0)) {
                 //0x02087fb4 テンション
                 players[attacker].TensionLevel++;
+                // SHT 到達時に、そのターンに受けた猛毒もターン末のダメージ前に解除する。
+                if (players[attacker].TensionLevel == 4) {
+                    players[attacker].PoisonEnable = false;
+                    players[attacker].PoisonTurn = -1;
+                }
             }
             if (!players[0].specialCharge && !players[0].sleeping && !players[0].paralysis) {
                 (*position)++; //0x021ed7a8 必殺チャージ(敵) 0%
