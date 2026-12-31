@@ -471,9 +471,8 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
             }
 
             if (preAction != 0 && counter == 1 && enemyAction[0] == enemyAction[1]) {
-                if (enemyAction[counter] == ATTACK_ENEMY) {
-                    enemyAction[counter] = STAMP;
-                } else if (enemyAction[counter] == STAMP) {
+                // 通常攻撃は重複しても、ふみつけに変更せず2回とも実行する。
+                if (enemyAction[counter] == STAMP) {
                     enemyAction[counter] = ATTACK_ENEMY;
                 } else if (enemyAction[counter] == PSYCHE_UP) {
                     enemyAction[counter] = STAMP;
@@ -1081,7 +1080,6 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
             (*position) += attackCount;
             hasKaisinn = false;
             for (int i = 0; i < attackCount; ++i) {
-                kaihi = false;
                 kaisinn = false;
                 (*position)++; //0x021ec6f8 不明
                 if (attackCount == 4) {
@@ -1095,11 +1093,9 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                         hasKaisinn = true;
                     }
                 }
-                if (lcg::getPercent<100>(position) < 2) {
-                    kaihi = true;
-                } else {
-                    (*position)++; //盾ガード 0x021586fc 0%
-                }
+                // 石の番人はみかわし判定が0でも命中し、盾ガード判定も消費する。
+                (*position)++; //みかわし 0x021587b0
+                (*position)++; //盾ガード 0x021586fc
                 (*position)++; //ニセ回避 0x02157f58 100%
                 baseDamage = FUN_0207564c(position, players[attacker].atk, players[defender].def);
 
@@ -1130,13 +1126,9 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                     baseDamage = static_cast<int>(floor(tmp));
                 }
 
-                if (!kaihi) {
-                    ProcessRage(position, baseDamage, players);
-                    (*position)++; //目を覚ました
-                    (*position)++; //不明 0x021e54fc
-                } else {
-                    baseDamage = 0;
-                }
+                ProcessRage(position, baseDamage, players);
+                (*position)++; //目を覚ました
+                (*position)++; //不明 0x021e54fc
 
                 preHP[1] = std::max(0, preHP[1] - baseDamage);
                 totalDamage += baseDamage;
