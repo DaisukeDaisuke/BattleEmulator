@@ -119,6 +119,16 @@ public:
     static constexpr int WOOSH_CRITICAL = 77; //バギ(暴走)
 
 
+    static constexpr int spellMpCost(int action) {
+        switch (action & 0xffff) {
+            case HEAL: return 2;
+            case CRACK_ALLY:
+            case WOOSH_ALLY: return 3;
+            case CRACKLE: return 8;
+            default: return 0;
+        }
+    }
+
     static void ResetTurnProcessed();
 
     static int getTurnProcessed();

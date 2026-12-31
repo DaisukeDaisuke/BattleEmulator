@@ -760,6 +760,13 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
     auto attackCount = 0;
     auto hasAnger = false;
     bool defenseFlag = false; //防御した場合0x021e81a0のほうが優先度高いらしい。なんで
+    // 選択後に先行マホトラでMPが不足すると、使用者自身への空行動になる。
+    // 防御と同じ乱数・必殺判定だけを使い、防御倍率と記録上の呪文IDは変えない。
+    const int cost = spellMpCost(Id);
+    if (cost > 0) {
+        if (players[attacker].mp < cost) Id = DEFENCE;
+        else players[attacker].mp -= cost;
+    }
     switch (Id & 0xffff) {
         case BattleEmulator::INACTIVE_ALLY:
         case BattleEmulator::PARALYSIS:
@@ -778,7 +785,6 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
             baseDamage = 0;
             break;
         case WOOSH_ALLY:
-            players[attacker].mp -= 3;
             (*position) += 2;
             if (lcg::getPercent<10000>(position) < WooshSlashKaisinnP) {
                 kaisinn = true;
@@ -811,7 +817,6 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
             }
             break;
         case CRACK_ALLY:
-            players[attacker].mp -= 3;
             (*position) += 2;
             (*position)++; //関係ない 0x021ec6f8
             if (lcg::getPercent<10000>(position) < WooshSlashKaisinnP) {
@@ -915,7 +920,6 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
             process7A8(position, baseDamage, players, defender);
             break;
         case CRACKLE:
-            players[attacker].mp -= 8;
             (*position) += 2;
             if (lcg::getPercent<10000>(position) < 100) {
                 kaisinn = true;
@@ -1179,7 +1183,6 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
 
             break;
         case BattleEmulator::HEAL:
-            players[attacker].mp -= 2;
             (*position) += 2;
             (*position)++; //関係ない
             if (lcg::getPercent<10000>(position) < 100) {

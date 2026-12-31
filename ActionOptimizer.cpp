@@ -53,13 +53,10 @@ int candidateActions(const Player& p, int (&actions)[11], bool equipment) {
     // In particular, never exploit FLEE's pre-status skip.
     if (!p.sleeping && !p.paralysis) actions[n++] = BattleEmulator::FLEE_ALLY;
     if (p.SpecialMedicineCount > 0) actions[n++] = BattleEmulator::SPECIAL_MEDICINE;
-    // These costs come from this branch's BattleEmulator, not a tactical filter.
-    if (p.mp >= 2) actions[n++] = BattleEmulator::HEAL;
-    if (p.mp >= 3) {
-        actions[n++] = BattleEmulator::CRACK_ALLY;
-        actions[n++] = BattleEmulator::WOOSH_ALLY;
+    for (int spell : {BattleEmulator::HEAL, BattleEmulator::CRACK_ALLY,
+                      BattleEmulator::WOOSH_ALLY, BattleEmulator::CRACKLE}) {
+        if (p.mp >= BattleEmulator::spellMpCost(spell)) actions[n++] = spell;
     }
-    if (p.mp >= 8) actions[n++] = BattleEmulator::CRACKLE;
     if (p.specialCharge && !p.dirtySpecialCharge && p.specialChargeTurn > 0
         && !p.sleeping && !p.paralysis) {
         actions[n++] = BattleEmulator::ACROBATIC_STAR;
@@ -344,8 +341,7 @@ Genome ActionOptimizer::RunAlgorithm(const Player players[2], uint64_t seed, int
                     BattleEmulator::Main(&child.rngPosition, 1, gene.data(), child.players,
                                          &log, seed, nullptr, nullptr, -1, &child.state);
                     child.resultPosition += log.position;
-                    // A first-moving Drain Magic must not buy an unaffordable
-                    // spell through the emulator's intentionally permissive API.
+                    // A failed cast after Drain Magic now leaves MP unchanged.
                     bool insufficientMP = child.players[0].mp < 0;
                     for (int r = 0; r < log.position; ++r)
                         insufficientMP = insufficientMP || log.amp[r] < 0;

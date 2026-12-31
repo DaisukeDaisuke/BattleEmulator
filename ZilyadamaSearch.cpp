@@ -290,10 +290,10 @@ bool ZilyadamaSearch::Legal(const Player &p, int action) {
         case BattleEmulator::DEFENCE:
         case BattleEmulator::FLEE_ALLY: return true;
         case BattleEmulator::SPECIAL_MEDICINE: return p.SpecialMedicineCount >= 1;
-        case BattleEmulator::HEAL: return p.mp >= 2;
+        case BattleEmulator::HEAL:
         case BattleEmulator::CRACK_ALLY:
-        case BattleEmulator::WOOSH_ALLY: return p.mp >= 3;
-        case BattleEmulator::CRACKLE: return p.mp >= 8;
+        case BattleEmulator::WOOSH_ALLY:
+        case BattleEmulator::CRACKLE: return p.mp >= BattleEmulator::spellMpCost(action);
         case BattleEmulator::ACROBATIC_STAR: return p.specialCharge && p.specialChargeTurn != 0;
         default: return false;
     }
