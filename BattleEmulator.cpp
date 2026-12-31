@@ -320,6 +320,7 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
         auto counter = 0;
         int enemyAction[2] = {0, 0};
         int preAction = 0;
+        const bool rageAtSelection = players[1].rage;
         while (counter != 2) {
             uint8_t state = (*NowState) & 0xf;
             if (state == TYPE_2A) {
@@ -331,6 +332,8 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                             enemyAction[counter] = ATTACK_ENEMY;
                         }else if (enemyAction[counter] == KAZAM){
                             enemyAction[counter] = CLAW_SLASH_A2;
+                        } else if (enemyAction[counter] == WAR_CRY) {
+                            enemyAction[counter] = SWITCH_2B;
                         }
                     }
                 }
@@ -356,11 +359,17 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                 }
             } else if (state == TYPE_2B) {
                 enemyAction[counter] = ProcessEnemyRandomAction2B(position);
-                preAction = enemyAction[counter];
+                // When neither stat can fall further, skip the wave slot.
+                const bool waveBlocked = players[0].BuffLevel <= -2 && players[0].SpeedLevel <= -2;
+                if (waveBlocked && enemyAction[counter] == WAVE_OF_PANIC) {
+                    enemyAction[counter] = CLAW_SLASH_B1;
+                }
                 if (counter == 1 && (enemyAction[0] == enemyAction[1])) {
                     if (preAction != SWITCH_2B) {
                         if (enemyAction[counter] == CLAW_SLASH_B1) {
-                            enemyAction[counter] = WAVE_OF_PANIC;
+                            enemyAction[counter] = waveBlocked ? ATTACK_ENEMY : WAVE_OF_PANIC;
+                        } else if (enemyAction[counter] == WAVE_OF_PANIC) {
+                            enemyAction[counter] = CLAW_SLASH_B1;
                         } else if (enemyAction[counter] == CLAW_SLASH) {
                             enemyAction[counter] = SWITCH_2A;
                         }else if (enemyAction[counter] == DARK_BREATH) {
@@ -368,6 +377,7 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                         }
                     }
                 }
+                preAction = enemyAction[counter];
                 if (enemyAction[counter] == SWITCH_2A) {
                     (*NowState) &= ~0xff;
                     (*NowState) |= TYPE_2A;
@@ -430,7 +440,9 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
         //途中で解除してもいいように2回チェックする
         if (players[0].sleeping) {
             actionTable = SLEEPING;
-        } else if (!players[0].paralysis && actionTable == BattleEmulator::MERCURIAL_THRUST) {
+        } else if (!players[0].paralysis && !inactiveCarriedIntoTurn &&
+                   (actionTable == MERCURIAL_THRUST || actionTable == FLEE_ALLY)) {
+            // A blocked escape is announced before the enemy acts, regardless of speed.
             player0_has_initiative = true;
         }
 
@@ -480,6 +492,12 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                             return damages[exCounter] == -1;
                         }
                         if (need != c && need != observedId) return false;
+                    }
+                    // Rage fixed the target at selection. If it expired on the
+                    // first action, the next single-target action retargets (0x02156874).
+                    if (rageAtSelection && !players[1].rage &&
+                        (c == ATTACK_ENEMY || observedId == CLAW_SLASH || c == KAZAM)) {
+                        ++*position;
                     }
                     basedamage = callAttackFun(c, position, players, 1, 0, NowState);
                     DEBUG_TRACE(std::cout << "TRACE boundary end FUN_021ebd9c_ct position=" << *position << '\n');
@@ -842,9 +860,9 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                         //TODO 0ダメージのときの消費を調べる
                         (*position)++; //0x021e54fc
                     }
-                    players[0].BuffLevel--;
+                    if (players[0].BuffLevel > -2) --players[0].BuffLevel;
                     players[0].BuffTurns = 7;
-                    players[0].SpeedLevel--;
+                    if (players[0].SpeedLevel > -2) --players[0].SpeedLevel;
                     players[0].SpeedTurns = 7;
 
                     RecalculateBuff(players);
@@ -857,17 +875,19 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
         case KAZAM:
             (*position) += 2;
             (*position)++; // 0x021ec6f8
-            (*position)++; // 会心
-            (*position)++; // 回避
+            (*position)++; // 敵の会心
             if (players[defender].hasMagicMirror) {
-                (*position)++; // 会心(2)
-                baseDamage = FUN_021e8458_typeD<30>(position, 150.0);
-                tmp = baseDamage * 0.5;//闇0.5倍
+                kaisinn = lcg::getPercent<10000>(position) < 100; // 反射側の暴走
+                (*position)++; // 回避
+                tmp = FUN_021e8458_typeD<30>(position, 150.0);
+                if (kaisinn) tmp *= lcg::floatRand<15, 20, 10>(position);
+                tmp *= 0.5; // 闇0.5倍
                 tmp = processCombo(Id & 0xffff, tmp, NowState);
                 baseDamage = static_cast<int>(floor(tmp));
                 (*position)++; //不明 0x021e54fc
                 ProcessRage(position, baseDamage, players, preEnemyHp);
             }else{
+                (*position)++; // 回避
                 baseDamage = FUN_021e8458_typeD<30>(position, 112.0);
 
                 tmp = static_cast<double>(baseDamage);
@@ -882,11 +902,11 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                     tmp *= 0.5;
                 }
 
+                tmp = processCombo(Id & 0xffff, tmp, NowState);
                 baseDamage = static_cast<int>(floor(tmp));
 
                 (*position)++; // 0x021e54fc
                 process7A8(position, baseDamage, players, defender);
-                resetCombo(NowState);
             }
             break;
 
@@ -1474,7 +1494,9 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                 }
             }
             if (hasKaisinn) {
-                (*position) += 2;
+                // The critical's rage check still runs, but an existing rage
+                // (including one triggered by this volley) needs no duration roll.
+                (*position) += players[1].rage ? 1 : 2;
             }
             if (preEnemyHp > 0) {
                 if (!players[attacker].specialCharge && lcg::getPercent<100>(position) < 1) {
@@ -2308,7 +2330,7 @@ void BattleEmulator::RecalculateBuff(Player *players) {
         players[0].atk = static_cast<int>(floor(players[0].defaultATK * ATKMultipliers[index1]));
     }
     int index2 = players[0].SpeedLevel + 2;
-    if (index >= 0 && index < 5) {
+    if (index2 >= 0 && index2 < 5) {
         constexpr double SPEMultipliers[] = {0.25, 0.5, 1.0, 1.5, 2.0};
         players[0].speed = static_cast<int>(floor(players[0].defaultSpeed * SPEMultipliers[index2]));
     }
