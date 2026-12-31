@@ -571,15 +571,21 @@ Here is one set of values actually observed in the stack:
 [0x02392920, 0x02392920, 8, 15]
 ```
 
-Are these four carefully calculated random numbers for the camera? No! They come from the HUD text renderer (`0204F284 → 0204F2F8`): the first two are saved registers containing a renderer context pointer, 8 is the glyph width, and 15 is a four-bit drawing value.
+Each value comes from `row+4` in a **different** actor row. The HUD text renderer (`0204F284 → 0204F2F8`) left two saved registers containing a renderer context pointer, a glyph width of 8 and a four-bit drawing value of 15 in those stack slots.
+
+![The 12-byte row builder leaves bytes 4 through 7 untouched. In four successive rows, two saved pointers, 8 and 15 all test as nonzero.](./image/qa/camera-stack-dark.svg#gh-dark-mode-only)
+![The 12-byte row builder leaves bytes 4 through 7 untouched. In four successive rows, two saved pointers, 8 and 15 all test as nonzero.](./image/qa/camera-stack-light.svg#gh-light-mode-only)
+
+[Actor row layout and HUD trace](https://github.com/DaisukeDaisuke/BattleEmulator/blob/0cdb94e353ec620ecc3b64a496a735ff792f5451/camera/requested.md?plain=1#L1-L8) · [Renderer stack overlap](https://github.com/DaisukeDaisuke/BattleEmulator/blob/0cdb94e353ec620ecc3b64a496a735ff792f5451/camera/freecam_fast_runtime.hpp#L856-L900)
 
 But the camera reads these leftover bytes anyway. When `021E2664` encounters a nonzero `row+4`, it bypasses the normal early-return condition and attempts to move the actor to a less crowded position on the 9×9 presentation grid. This changes the subsequent camera processing and can change how many random numbers are consumed.
 
-Imagine that we know the C-table position exactly. The game displays some text, unrelated code overwrites the stack, and the next camera operation uses the leftover data to decide whether to move an actor. No amount of optimizing the battle emulator will tell us what was written there from the battle input alone!
+In the example below, the actor starts at node 40 with its goal also set to 40. Nodes 30 and 31 are blocked. With four of six neighbors free and no conflict, a zero `row+4` lets the function return immediately. Change only that field to a nonzero value and the function selects node 39 instead.
 
-**But wait! We already know the initial seed! We know the battle code! We know the camera code!**
+![With the same four free neighbors, a zero field keeps goal 40 while a nonzero field selects goal 39.](./image/qa/camera-goals-dark.svg#gh-dark-mode-only)
+![With the same four free neighbors, a zero field keeps goal 40 while a nonzero field selects goal 39.](./image/qa/camera-goals-light.svg#gh-light-mode-only)
 
-We just don't know which camera branch the game took. And the camera only cares whether the relevant field is zero or nonzero — not the exact value of all four bytes.
+[Grid and neighbor order](https://github.com/DaisukeDaisuke/BattleEmulator/blob/0cdb94e353ec620ecc3b64a496a735ff792f5451/camera/freecam_route.hpp#L24-L74) · [Fallback goal selection](https://github.com/DaisukeDaisuke/BattleEmulator/blob/0cdb94e353ec620ecc3b64a496a735ff792f5451/camera/freecam_setup.hpp#L578-L623)
 
 So let's use the actual game as part of the computation. At every unresolved camera decision, the emulator evaluates the alternative camera histories. We then observe the next enemy actions, the action order, or the damage values on the real DS. If the prediction from one history disagrees with what happened on the screen, we discard that history.
 

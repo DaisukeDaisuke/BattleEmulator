@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="518" viewBox="0 0 720 518" role="img" aria-labelledby="title desc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" text-anchor="middle">
+  <title id="title">How HUD values reach four camera rows</title>
+  <desc id="desc">The row builder leaves bytes 4 through 7 untouched. In the observed HUD example, two saved pointers, a glyph width of 8 and a drawing value of 15 leave all four rows nonzero.</desc>
+  <rect x="0.5" y="0.5" width="719" height="517" rx="12" fill="#ffffff" stroke="#d0d7de"/>
+  <g id="actor-row">
+    <text x="32" y="38" fill="#172438" font-size="20" font-weight="700" text-anchor="start">One actor row</text>
+    <text x="688" y="38" fill="#526479" font-size="17" font-family="monospace" text-anchor="end">021E1958 · 12 bytes</text>
+    <text x="63" y="79" fill="#526479" font-size="15" font-family="monospace">+0</text>
+    <text x="117" y="79" fill="#526479" font-size="15" font-family="monospace">+1</text>
+    <text x="171" y="79" fill="#526479" font-size="15" font-family="monospace">+2</text>
+    <text x="225" y="79" fill="#526479" font-size="15" font-family="monospace">+3</text>
+    <text x="279" y="79" fill="#526479" font-size="15" font-family="monospace">+4</text>
+    <text x="333" y="79" fill="#526479" font-size="15" font-family="monospace">+5</text>
+    <text x="387" y="79" fill="#526479" font-size="15" font-family="monospace">+6</text>
+    <text x="441" y="79" fill="#526479" font-size="15" font-family="monospace">+7</text>
+    <text x="495" y="79" fill="#526479" font-size="15" font-family="monospace">+8</text>
+    <text x="549" y="79" fill="#526479" font-size="15" font-family="monospace">+9</text>
+    <text x="603" y="79" fill="#526479" font-size="15" font-family="monospace">+10</text>
+    <text x="657" y="79" fill="#526479" font-size="15" font-family="monospace">+11</text>
+    <rect x="37" y="93" width="52" height="48" rx="4" fill="#eaf4ff"/>
+    <text x="63" y="123" fill="#095fb9" font-size="15" font-weight="700">ID</text>
+    <rect x="91" y="93" width="52" height="48" rx="4" fill="#eaf4ff"/>
+    <text x="117" y="123" fill="#095fb9" font-size="15" font-weight="700">Class</text>
+    <rect x="145" y="93" width="106" height="48" rx="4" fill="#f6f8fa"/>
+    <text x="198" y="123" fill="#526479" font-size="17" font-weight="700">—</text>
+    <rect x="253" y="93" width="214" height="48" rx="4" fill="#fff0ec"/>
+    <text x="360" y="123" fill="#b53228" font-size="17" font-weight="700">Not written</text>
+    <rect x="469" y="93" width="214" height="48" rx="4" fill="#eaf4ff"/>
+    <text x="576" y="123" fill="#095fb9" font-size="17" font-weight="700">Object pointer</text>
+    <path d="M252 148v8h216v-8" fill="none" stroke="#b53228" stroke-width="2"/>
+    <text x="360" y="183" fill="#b53228" font-size="17" font-weight="700">row+4 keeps the previous four bytes</text>
+  </g>
+  <path d="M32 207L688 207" fill="none" stroke="#d0d7de" stroke-width="1"/>
+  <g id="renderer-residue">
+    <text x="32" y="244" fill="#172438" font-size="19" font-weight="700" text-anchor="start">After HUD rendering</text>
+    <text x="688" y="244" fill="#526479" font-size="16" text-anchor="end">Four rows on the same stack</text>
+    <text x="114" y="284" fill="#526479" font-size="16">Saved r7</text>
+    <rect x="37" y="298" width="154" height="43" rx="7" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+    <text x="114" y="326" fill="#172438" font-size="17" font-weight="700" font-family="monospace">0x02392920</text>
+    <path d="M114 342L114.0 360.0" fill="none" stroke="#8193a8" stroke-width="2"/>
+    <path d="M114 369L118.7 360L109.3 360Z" fill="#8193a8"/>
+    <text x="114" y="393" fill="#526479" font-size="16">Row 0 · +4</text>
+    <rect x="37" y="408" width="154" height="43" rx="7" fill="#e4f7ef"/>
+    <text x="114" y="436" fill="#00705a" font-size="17" font-weight="700">Nonzero</text>
+    <text x="278" y="284" fill="#526479" font-size="16">Saved r10</text>
+    <rect x="201" y="298" width="154" height="43" rx="7" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+    <text x="278" y="326" fill="#172438" font-size="17" font-weight="700" font-family="monospace">0x02392920</text>
+    <path d="M278 342L278.0 360.0" fill="none" stroke="#8193a8" stroke-width="2"/>
+    <path d="M278 369L282.7 360L273.3 360Z" fill="#8193a8"/>
+    <text x="278" y="393" fill="#526479" font-size="16">Row 1 · +4</text>
+    <rect x="201" y="408" width="154" height="43" rx="7" fill="#e4f7ef"/>
+    <text x="278" y="436" fill="#00705a" font-size="17" font-weight="700">Nonzero</text>
+    <text x="442" y="284" fill="#526479" font-size="16">Glyph width</text>
+    <rect x="365" y="298" width="154" height="43" rx="7" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+    <text x="442" y="326" fill="#172438" font-size="17" font-weight="700" font-family="monospace">8</text>
+    <path d="M442 342L442.0 360.0" fill="none" stroke="#8193a8" stroke-width="2"/>
+    <path d="M442 369L446.7 360L437.3 360Z" fill="#8193a8"/>
+    <text x="442" y="393" fill="#526479" font-size="16">Row 2 · +4</text>
+    <rect x="365" y="408" width="154" height="43" rx="7" fill="#e4f7ef"/>
+    <text x="442" y="436" fill="#00705a" font-size="17" font-weight="700">Nonzero</text>
+    <text x="606" y="284" fill="#526479" font-size="16">Drawing value</text>
+    <rect x="529" y="298" width="154" height="43" rx="7" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+    <text x="606" y="326" fill="#172438" font-size="17" font-weight="700" font-family="monospace">15</text>
+    <path d="M606 342L606.0 360.0" fill="none" stroke="#8193a8" stroke-width="2"/>
+    <path d="M606 369L610.7 360L601.3 360Z" fill="#8193a8"/>
+    <text x="606" y="393" fill="#526479" font-size="16">Row 3 · +4</text>
+    <rect x="529" y="408" width="154" height="43" rx="7" fill="#e4f7ef"/>
+    <text x="606" y="436" fill="#00705a" font-size="17" font-weight="700">Nonzero</text>
+    <text x="360" y="489" fill="#172438" font-size="17">The camera tests each word for zero. All four pass as nonzero.</text>
+  </g>
+</svg>

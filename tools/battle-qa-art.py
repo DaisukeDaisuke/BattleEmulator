@@ -816,6 +816,105 @@ save(
     "A first reading of 34 is replaced by 84. A second 84 at the same location confirms the amount. The same message staying on screen is not another attack.",
 )
 
+# 021E1958 writes the ID, class and pointer. Each observed word below is
+# at +4 in a different 12-byte row, not four consecutive words in one row.
+group("actor-row")
+left(32, 38, "One actor row", 20, "ink", True)
+text(688, 38, "021E1958 · 12 bytes", 17, "dim", False, "end", True)
+for offset in range(12):
+    text(63 + offset * 54, 79, f"+{offset}", 15, "dim", mono=True)
+for offset, size, caption, fill, color in [
+    (0, 1, "ID", "sky", "blue"),
+    (1, 1, "Class", "sky", "blue"),
+    (2, 2, "—", "panel", "dim"),
+    (4, 4, "Not written", "rose", "red"),
+    (8, 4, "Object pointer", "sky", "blue"),
+]:
+    rect(37 + offset * 54, 93, 54 * size - 2, 48, fill, r=4)
+    text(36 + offset * 54 + size * 27, 123, caption, 15 if size == 1 else 17, color, True)
+path("M252 148v8h216v-8", "red")
+text(360, 183, "row+4 keeps the previous four bytes", 17, "red", True)
+end()
+line(32, 207, 688, 207, "edge", 1)
+group("renderer-residue")
+left(32, 244, "After HUD rendering", 19, "ink", True)
+text(688, 244, "Four rows on the same stack", 16, "dim", False, "end")
+for i, (source, value) in enumerate(
+    [
+        ("Saved r7", "0x02392920"),
+        ("Saved r10", "0x02392920"),
+        ("Glyph width", "8"),
+        ("Drawing value", "15"),
+    ]
+):
+    x = 114 + i * 164
+    text(x, 284, source, 16, "dim")
+    rect(x - 77, 298, 154, 43, "panel", "edge")
+    text(x, 326, value, 17, "ink", True, mono=True)
+    arrow(x, 342, x, 369)
+    text(x, 393, f"Row {i} · +4", 16, "dim")
+    rect(x - 77, 408, 154, 43, "mint")
+    text(x, 436, "Nonzero", 17, "green", True)
+text(360, 489, "The camera tests each word for zero. All four pass as nonzero.", 17, "ink")
+end()
+save(
+    "camera-stack",
+    518,
+    "How HUD values reach four camera rows",
+    "The row builder leaves bytes 4 through 7 untouched. In the observed HUD example, two saved pointers, a glyph width of 8 and a drawing value of 15 leave all four rows nonzero.",
+)
+
+# Synthetic input checked with ChooseFallbackPresentationGoal: actor 0 starts
+# and aims at 40, conflictInvalidated is false, only 30, 31 and 40 are occupied.
+group("fallback-grid")
+left(32, 38, "Same grid, different goals", 20, "ink", True)
+text(688, 38, "Example · no conflict", 16, "dim", False, "end")
+line(360, 68, 360, 431, "edge", 1)
+for cx, condition, goal, reason in [
+    (184, "row+4 = 0", 40, "Four free neighbors: return"),
+    (536, "row+4 ≠ 0", 39, "Bypass the early return"),
+]:
+    text(cx, 88, condition, 20, "ink", True, mono=True)
+    for row in range(9):
+        for col in range(9 - row % 2):
+            node = 9 * row + col
+            x = cx + 36 * (col - 4) + 18 * (row % 2)
+            y = 122 + row * 31
+            if node in (30, 31):
+                dot(x, y, "rose", 13, "red")
+                cross(x, y)
+            elif node in (39, 40, 41, 48, 49):
+                dot(x, y, "blue" if node == 40 else "paper", 13, "blue" if node == 40 else "line")
+                text(x, y + 5, node, 14, "paper" if node == 40 else "ink", True)
+            else:
+                dot(x, y, "edge", 4)
+            if node == goal:
+                add(
+                    f'<circle cx="{x}" cy="{y}" r="17" fill="none" stroke="var(--green)" stroke-width="3"/>'
+                )
+    text(cx, 408, reason, 16, "dim")
+    text(cx, 439, f"Goal: {goal}", 21, "green", True)
+end()
+group("node-key")
+line(32, 461, 688, 461, "edge", 1)
+for x, caption, fill, stroke in [
+    (53, "Actor", "blue", "blue"),
+    (193, "Blocked", "rose", "red"),
+    (355, "Free neighbor", "paper", "line"),
+    (571, "Goal", "paper", "green"),
+]:
+    dot(x, 496, fill, 10, stroke)
+    if stroke == "red":
+        cross(x, 496)
+    left(x + 20, 502, caption, 16, "ink")
+end()
+save(
+    "camera-goals",
+    527,
+    "A single stack field changes the goal on the presentation grid",
+    "The actor starts at node 40. Nodes 30 and 31 are blocked, leaving four free neighbors. With no conflict, a zero row field keeps goal 40. A nonzero field selects goal 39 on the same grid.",
+)
+
 # gerunikku1_gouketu build 52686110500-1, empty prefix, seed 95000000.
 group("hidden-state")
 left(32, 38, "Gernick", 20, "ink", True)
