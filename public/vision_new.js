@@ -1556,9 +1556,11 @@ const VisionNew = (() => {
         [66,'まじん斬り','まじんのごとく',true], [67,'斬り上げ','斬り上げ',true],
         [68,'さみだれぎり','さみだれぎり','total',{allowSingle:true}]
     ], bossAlly, true);
+    const lateSoloAlly = [...bossAlly, [26,'ホイミ','はホイミを'], [63,'バーハ','バーハを'],
+        [38,'大ぼうぎょ',/こうげきにそなえ身がまえている|大ぼうぎょ/]];
     registerTextBattle('erugiosu1_new_arugo', [2], [enemyPsyche, skyAttack, laugh, disruptive,
         [161,'バギクロス','バギクロスを',true], [162,'いなずま','いなずまを',true]
-    ], bossAlly, true);
+    ], lateSoloAlly, true);
     registerTextBattle('baruborosu_new_arugo', [2], [claws, darkBreath,
         [21,'みとれる','みとれて'], [84,'おたけび','おたけびを'], [153,'ドルモーア','ドルモーアを',true],
         [154,'やみのはどう','やみのはどう']
