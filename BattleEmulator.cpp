@@ -307,7 +307,8 @@ namespace {
                 // In that case the handler returns 0 before the target-selection RNG.
                 if (!Player::isPlayerAlive(players[0]) ||
                     players[0].def >= players[2].atk * 2) return false;
-                (*position)++; // max: 2, lr: 0x02156874
+                // Rage fixes the normal attack's target before target selection.
+                if (!boss.rage) (*position)++; // max: 2, lr: 0x02156874
                 selection = {BattleEmulator::ATTACK_ENEMY, 0, slot};
                 return true;
             case 1:
@@ -415,7 +416,7 @@ namespace {
     }
 
     [[nodiscard]] constexpr int TargetEvadePercent(const int defender) noexcept {
-#if defined(gerunikku)
+#if defined(gerunikku) && !defined(naitoritti)
         // ゲルニック将軍: Evade 4% / てっこうまじん: Evade 0%.
         if (defender == 2) return 4;
         if (defender == 1 || defender == 3) return 0;
@@ -426,7 +427,9 @@ namespace {
     }
 
     [[nodiscard]] constexpr int TargetBlockPercent(const int defender) noexcept {
-#if defined(gerunikku)
+#if defined(naitoritti)
+        return defender == 2 ? 25 : 0; // Only the Night Lich has a shield.
+#elif defined(gerunikku)
         // ゲルニック将軍: Block 0% / てっこうまじん: Block 4%.
         if (defender == 1 || defender == 3) return 4;
         if (defender == 2) return 0;
@@ -1068,6 +1071,7 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
         auto enemyDamageIsTracked = [](const int action) noexcept {
             switch (action) {
                 case ATTACK_ENEMY:
+                case MULTITHRUST:
                 case HELM_SPLITTER:
                 case DOUBLE_EDGED_SLASH:
                 case NIGHT_LICH_BLADE_BREAKER:
@@ -1091,7 +1095,9 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                 startTurn = counterJ - 1;
                 return 1;
             }
-            if (need != action) return -1;
+            // The escort's 0x00E7 is announced as a normal attack. Keep its
+            // internal ID for the simulation and the replay record.
+            if (need != action && !(need == ATTACK_ENEMY && action == NIGHT_LICH_ESCORT_E7)) return -1;
             if (enemyDamageIsTracked(action)) {
                 if (damages[exCounter] == -1) {
                     startTurn = counterJ - 1;
@@ -1258,7 +1264,17 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                                 actionTargets[presentationActionIndex] = battleActorRefs[presentationTarget];
                             }
                             traceBoundary("end FUN_021ebd9c_ct");
-                            addResult(action, basedamage, false);
+                            int displayedDamage = basedamage;
+                            if (action == MULTITHRUST) {
+                                // 「合計」 for one damaged enemy, 「平均」 across distinct
+                                // damaged enemies otherwise. Blocked hits do not count.
+                                int damagedTargets = 0;
+                                for (int enemy = 1; enemy <= 3; ++enemy) {
+                                    if (multithrustDamageByTarget[enemy] > 0) ++damagedTargets;
+                                }
+                                if (damagedTargets > 1) displayedDamage /= damagedTargets;
+                            }
+                            addResult(action, displayedDamage, false);
                             if (isHealingAction(action)) {
                                 Player::heal(players[0], basedamage);
                             } else if (action == MULTITHRUST) {
@@ -1270,7 +1286,7 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                                         startTurn = counterJ - 1;
                                         return anyEnemyAlive() || (allyInputEnded(Gene, genePosition, true) && eActions[exCounter1] == -1);
                                     }
-                                    if (damages[exCounter++] != basedamage) return false;
+                                    if (damages[exCounter++] != displayedDamage) return false;
                                 }
                             } else if (target >= 1 && target <= 3) {
                                 Player::reduceHp(players[target], basedamage);
@@ -1447,6 +1463,10 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                             traceBoundary("start FUN_021ebd9c_ct");
                             const int basedamage = callAttackFun(selection.action, position, players, 2,
                                                                  selection.target, NowState);
+                            if (selection.action == NIGHT_LICH_ZAORAL && Player::isPlayerAlive(players[selection.target])) {
+                                // Revival does not restore the action queued before the escort died.
+                                plannedIronValid[selection.target] = false;
+                            }
                             traceBoundary("end FUN_021ebd9c_ct");
                             addResult(selection.action, basedamage, true, 2,
                                       selection.originalSlot, selection.slot);
@@ -1666,6 +1686,24 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
     auto totalDamage = 0;
     auto attackCount = 0;
     bool defenseFlag = false; //防御した場合0x021e81a0のほうが優先度高いらしい。なんで
+    // HP is applied by the caller. Critical hits check rage for each enemy
+    // still alive after this hit, then check the hero's charge if battle continues.
+    const auto postHeroPhysicalHit = [&](const bool critical) {
+        bool anySurvivor = false;
+        for (int enemy = 1; enemy < 4; ++enemy) {
+            if (!Player::isPlayerAlive(players[enemy]) ||
+                (enemy == defender && baseDamage >= players[enemy].hp)) continue;
+            anySurvivor = true;
+            if (critical) {
+                (*position)++; // rage check, lr: 0x021eb8c8
+                if (!players[enemy].rage) (*position)++; // duration, lr: 0x021eb8f0
+            }
+        }
+        if (anySurvivor && !players[attacker].specialCharge && lcg::getPercent<100>(position) < 1) {
+            players[attacker].specialCharge = true; // lr: 0x021edaf4
+            players[attacker].specialChargeTurn = SpecialChargeTurns;
+        }
+    };
     switch (Id & 0xffff) {
         case THIN_AIR:
             {
@@ -1902,25 +1940,8 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                         (*position)++; // action後状態判定, max: 100, lr: 0x021e54fc
                     }
                 }
-                if (thunderSelectorSucceeded) {
-                    // Selector success performs these three actor checks even when Block/Evade
-                    // forced the final damage to zero. Measured Block+success seed 0x43 consumes
-                    // exactly these six RNG calls while skipping 0x02158ac4/0x021e54fc.
-                    // Dead actors are not checked. On a lethal hit the caller has not reduced HP
-                    // yet, so exclude the defender that this damage is about to kill as well.
-                    for (int rageActor = 1; rageActor < 4; ++rageActor) {
-                        if (!Player::isPlayerAlive(players[rageActor]) ||
-                            (rageActor == defender && defenderWillDie)) {
-                            continue;
-                        }
-                        (*position)++; // rage判定, max: 100, lr: 0x021eb8c8
-                        (*position)++; //(void)lcg::intRangeRand(position, 2, 4); // max: 3, lr: 0x021eb8f0
-                    }
-                }
-                if (!players[attacker].specialCharge && lcg::getPercent<100>(position) < 1) {
-                    players[attacker].specialCharge = true;
-                    players[attacker].specialChargeTurn = SpecialChargeTurns;
-                }
+                // A successful selector still triggers rage checks on a blocked hit.
+                postHeroPhysicalHit(thunderSelectorSucceeded);
                 resetCombo(NowState);
                 break;
             }
@@ -2086,11 +2107,14 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
             break;
         case NIGHT_LICH_ZAORAL:
             players[attacker].mp -= 8;
-            (*position) += 2;
-            (*position)++; // 共通クリティカル判定
-            (*position)++; // 共通回避判定
-            FUN_0207564c(position, players[attacker].atk, players[attacker].def);
-            if (lcg::getPercent<2>(position) != 0) {
+            (*position) += 2; // lr: 0x0216139c, 0x021613b0
+            (*position)++; // lr: 0x021ec6f8
+            (*position)++; // lr: 0x02158584
+            // Like ザキ, the spell uses the common effect check before the
+            // physical rolls. There is no separate RandInt(2) after them.
+            if (lcg::getPercent<100>(position) < 50) { // lr: 0x02157f58
+                FUN_0207564c(position, players[attacker].atk, players[defender].def);
+                (*position)++; // lr: 0x021e54fc
                 players[defender].hp = std::max(1, players[defender].maxHp / 2);
             }
             baseDamage = 0;
@@ -2453,7 +2477,12 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                     }
                 }
                 if (hasKaisinn) {
-                    (*position) += 2;
+                    // Critical-hit rage checks run once per surviving enemy.
+                    for (int enemy = 1; enemy <= 3; ++enemy) {
+                        if (preHP[enemy] <= 0) continue;
+                        (*position)++; // lr: 0x021eb8c8
+                        if (!players[enemy].rage) (*position)++; // lr: 0x021eb8f0
+                    }
                 }
                 if (preHP[defender] > 0) {
                     if (!players[attacker].specialCharge && lcg::getPercent<100>(position) < 1) {
@@ -2573,8 +2602,13 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
             }
             (*position)++; // 0x02157f58 ニセ回避
 
-            baseDamage = FUN_021e8458_typeD<15>(position, 75);
-            tmp = Equipments::applyDamageReduction(baseDamage, Attribute::Ice);
+            tmp = FUN_021e8458_typeD<15>(position, 75);
+            // こごえるふぶきも、氷耐性で軽減する前にためたテンションを消費する。
+            if (const int tension = players[attacker].TensionLevel; tension != 0) {
+                tmp = tmp * Enemy_TensionTable[tension - 1] + tension * TensionLevel;
+                players[attacker].TensionLevel = 0;
+            }
+            tmp = Equipments::applyDamageReduction(tmp, Attribute::Ice);
             tmp *= 1.0 - (players[0].InsulateLevel * 0.25);
             if (!kaihi) {
                 (*position)++; //0x021e54fc 不明
@@ -3606,26 +3640,15 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
             }
 
             if (!kaihi) {
-                ProcessRage(position, baseDamage, players, defender);
-                (*position)++; //目を覚ました
-                (*position)++; //不明
+                if (baseDamage < players[defender].hp) {
+                    ProcessRage(position, baseDamage, players, defender);
+                }
+                (*position)++; // lr: 0x02158ac4
+                (*position)++; // lr: 0x021e54fc
             } else {
                 baseDamage = 0;
             }
-            if (kaisinn) {
-                if (!players[1].rage) {
-                    (*position)++; //会心時特殊処理　0x021e54fc
-                    (*position)++; //会心時特殊処理　0x021eb8c8
-                } else {
-                    (*position)++; //会心時特殊処理　既に怒り狂ってる場合は1消費になる
-                }
-            }
-            if (players[defender].hp - baseDamage >= 0) {
-                if (!players[attacker].specialCharge && lcg::getPercent<100>(position) < 1) {
-                    players[attacker].specialCharge = true;
-                    players[attacker].specialChargeTurn = SpecialChargeTurns;
-                }
-            }
+            postHeroPhysicalHit(kaisinn);
             if (vitalPointInstantDeath) {
                 // 実機では物理damage表示/後続RNGを通常どおり処理した後、対象HPが0になる。
                 // caller側の reduceHp(baseDamage) より前に死亡状態を反映する。
@@ -3799,44 +3822,34 @@ void BattleEmulator::ProcessRage(int *position, int baseDamage, Player players[4
     // hero (actor 0) to consume rage RNG at the 50% / 25% HP thresholds.
     assert(defender != 0);
 
-    // if (kaisinn) {
-    //     return;
-    // }
+    Player &enemy = players[defender];
+    const int before = preHP[defender];
+    const int after = before - baseDamage;
+#if defined(naitoritti)
+    if (after <= 0) return;
+#endif
+    const bool half = before * 2 >= enemy.maxHp && after * 2 < enemy.maxHp;
+    const bool quarter = before * 4 >= enemy.maxHp && after * 4 < enemy.maxHp;
+    if (!half && !quarter) return;
 
-    int hp_before = preHP[defender];
-    int hp_after = preHP[defender] - baseDamage;
-    int maxHp = players[defender].maxHp;
-
-    if (hp_after < 0) {
-        hp_after = 0;
+#if defined(naitoritti)
+    // mons_btl_data2.nat +0x24: 0x119 has trigger 3 (half HP) at 50%,
+    // duration 4..6. The escorts (0x125) have no triggers, but still roll.
+    const int roll = lcg::getPercent<100>(position); // lr: 0x021eb8c8
+    const bool triggered = defender == 2 && half && roll < 50;
+    constexpr int minTurns = 4;
+#else
+    (*position)++; // lr: 0x021eb8c8
+    const bool triggered = half;
+    constexpr int minTurns = 2;
+#endif
+    if (enemy.rage) return;
+    if (!triggered) {
+        (*position)++; // lr: 0x021eb8f0, unused duration
+        return;
     }
-
-    //    if (percent1 < 0.5) {
-    //        if (percent >= 0.5) {
-    if (hp_after * 2 < maxHp) {
-        if (hp_before * 2 >= maxHp) {
-            if (!players[defender].rage) {
-                (*position)++;
-                players[defender].rage = true;
-                players[defender].rageTurns = lcg::intRangeRand(position, 2, 4);
-            } else {
-                (*position)++;
-            }
-        } else {
-            // if (percent1 < 0.25) {
-            //     if (percent >= 0.25) {
-            if (hp_after * 4 < maxHp) {
-                if (hp_before * 4 >= maxHp) {
-                    if (!players[defender].rage) {
-                        (*position)++;
-                        (*position)++;
-                    } else {
-                        (*position)++;
-                    }
-                }
-            }
-        }
-    }
+    enemy.rage = true;
+    enemy.rageTurns = lcg::intRangeRand(position, minTurns, minTurns + 2); // lr: 0x021eb8f0
 }
 
 int BattleEmulator::ProcessMagicBurst(int *position) {

@@ -61,8 +61,11 @@ inline void AssertCameraMapping(const int action) noexcept {
     const BattleActorRef rawTarget
 ) noexcept {
     const auto* metadata = dq9::freecam::actions::Find(commonActionId);
+    // The hero's default combat target is an enemy, even for スカラ. In this
+    // one-person party the presentation record for an ally spell targets self.
     if (metadata != nullptr && metadata->mapped()
-        && metadata->targetScope == dq9::freecam::fast::TargetScope::self) {
+        && (metadata->targetScope == dq9::freecam::fast::TargetScope::self
+            || (actorId == 0 && metadata->targetSide == dq9::freecam::fast::TargetSide::ally))) {
         return actorId;
     }
     return rawTarget.valid()
@@ -475,9 +478,7 @@ void camera::Main(int *position, const int32_t *actions, const BattleActorRef *a
         std::uint16_t runtimeActorId = actors[i].valid()
             ? Dq9ActorId(actors[i])
             : kInvalidBattleActor;
-        std::uint16_t runtimeTargetId = targets[i].valid()
-            ? Dq9ActorId(targets[i])
-            : kInvalidBattleActor;
+        const std::uint16_t runtimeTargetId = PresentationRecordTargetId(after, runtimeActorId, targets[i]);
         if (runtimeReady && hasActionMetadata
             && actors[i].valid() && targets[i].valid()) {
             if (SetupCurrentAndFuturePresentationGoals(
