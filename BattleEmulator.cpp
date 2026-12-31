@@ -1112,10 +1112,10 @@ int BattleEmulator::FUN_0207564c(int *position, int atk, int def) {
     return random_scale::attackDamage(static_cast<float>(base), rolls.spreadUnit, rolls.attack);
 }
 
-// 最大HPの k 割超で min(90, 2^(k-1))%。乱数から超えるべき割合を逆算する。
+// 最大HPの k 割以上で min(90, 2^(k-1))%。乱数から必要な割合を逆算する。
 constexpr auto chargeTenths = [] {
     std::array<uint8_t, 100> table{};
-    // 致死ダメージは判定前に除外するので、10割超は必ず失敗する。
+    // 致死ダメージは判定前に除外するので、10割以上は必ず失敗する。
     for (unsigned roll = 0; roll < table.size(); ++roll) {
         table[roll] = roll < 90 ? 1 + std::bit_width(roll) : 10;
     }
@@ -1134,7 +1134,7 @@ void BattleEmulator::process7A8(int *position, int baseDamage, Player *players, 
                 }
                 const unsigned roll = lcg::getPercent<100>(position);
                 const int maxHp = static_cast<int>(players[defender].maxHp);
-                if (baseDamage * 10 > maxHp * chargeTenths[roll]) {
+                if (baseDamage * 10 >= maxHp * chargeTenths[roll]) {
                     players[defender].specialCharge = true;
                     players[defender].specialChargeTurn = 6;
                 }
