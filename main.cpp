@@ -32,7 +32,7 @@ static int foundTurn = 0;
 const Player copiedPlayers[2] = {
 	// プレイヤー1
 	{
-		305, 300.0, 322, 322, 297, 297, 190, 222, 130, // 最初のメンバー
+		305, 305.0, 322, 322, 297, 297, 190, 230, 130, // 最初のメンバー
 		165, false, false, 0, false, 0, -1,
 		// specialCharge, dirtySpecialCharge, specialChargeTurn, inactive, paralysis, paralysisLevel, paralysisTurns
 		8, 1.0, false, -1, 0, -1, // SpecialMedicineCount, defence, sleeping, sleepingTurn, BuffLevel, BuffTurns
