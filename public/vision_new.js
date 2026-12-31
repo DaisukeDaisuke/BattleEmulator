@@ -1551,13 +1551,13 @@ const VisionNew = (() => {
         [172,'はげしいほのお','はげしいほのお',true], [173,'スクルト','スクルトを'],
         [174,'マジックバリア','マジックバリアを']
     ], bossAlly, true);
+    const lateSoloAlly = [...bossAlly, [26,'ホイミ','はホイミを'], [63,'バーハ','バーハを'],
+        [38,'大ぼうぎょ',/こうげきにそなえ身がまえている|大ぼうぎょ/]];
     registerTextBattle('gilyumei2_new_arugo', [2], [
         [64,'かえん斬り','かえん斬り',true], [65,'マヒャド斬り','マヒャド斬り',true],
         [66,'まじん斬り','まじんのごとく',true], [67,'斬り上げ','斬り上げ',true],
         [68,'さみだれぎり','さみだれぎり','total',{allowSingle:true}]
-    ], bossAlly, true);
-    const lateSoloAlly = [...bossAlly, [26,'ホイミ','はホイミを'], [63,'バーハ','バーハを'],
-        [38,'大ぼうぎょ',/こうげきにそなえ身がまえている|大ぼうぎょ/]];
+    ], lateSoloAlly, true);
     registerTextBattle('erugiosu1_new_arugo', [2], [enemyPsyche, skyAttack, laugh, disruptive,
         [161,'バギクロス','バギクロスを',true], [162,'いなずま','いなずまを',true]
     ], lateSoloAlly, true);
@@ -1924,7 +1924,7 @@ const VisionNew = (() => {
             // Result cues must agree even if the actor or punctuation flickers.
             // A counter's following damage belongs to the counter, not the missed hit.
             const counter = profile && /^あのカウンター！/.test(text);
-            const guarded = counter || (profile && /ひらりと|はじきかえした|ミ[スノ]！.*ダメージをうけない/.test(text));
+            const guarded = counter || (profile && /ひらりと|はじきかえした|ミ[スノ][！□].*ダメージをうけない/.test(text));
             const key = counter ? 'counter' : guarded ? 'guard' : profile?.actionFor?.(text) ?? text;
             const stable = adjacent && key === previous;
             if (time !== lastTime) {
