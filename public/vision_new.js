@@ -953,11 +953,11 @@ const VisionNew = (() => {
             73:number, 74:'p', 75:number, 76:number, 77:number
         },
         bilyouma_new_arugo: {
-            1:number, 25:attack, 27:'def', 35:'', 50:'h', 54:miracleSlash, 55:'d', 56:'ac', 57:crackle,
+            1:number, 25:attack, 27:'def', 35:'', 40:'', 50:'h', 54:miracleSlash, 55:'d', 56:'ac', 57:crackle,
             69:number, 70:'b', 71:'r', 72:'a', 73:dragonSlash, 75:crack, 85:woosh
         },
         zilyadama_new_arugo: {
-            ...earlySkills, 1:number, 25:attack, 27:'def', 50:'h', 73:'m', 74:'b', 75:number, 76:number, 77:number
+            ...earlySkills, 1:number, 21:'', 25:attack, 27:'def', 50:'h', 73:'m', 74:'b', 75:number, 76:number, 77:number
         },
         nusisama1_v2_new_arugo: {
             ...earlySkills, 1:number, 25:attack, 27:'def', 50:'h', 71:n=>`t${n}`, 72:n=>`n${n}`
@@ -1181,7 +1181,7 @@ const VisionNew = (() => {
                 }
                 return null;
             },
-            setup({register, submit, getBattleState, finishBattle}) {
+            setup({register, submit, guard, getBattleState, finishBattle}) {
                 if (branch === 'erugiosu_new_arugo') {
                     erugiosu(this, {register, submit, getBattleState, finishBattle});
                     return;
@@ -1204,6 +1204,12 @@ const VisionNew = (() => {
                     return;
                 }
                 register(text => {
+                    // A cast interrupted by マホトラ has no numeric damage line.
+                    if (branch === 'zilyadama_new_arugo' && /しかし[ＭM][ＰP]がたりない/.test(text)) {
+                        const pending = getBattleState?.().history.at(-1);
+                        if (pending?.damage < 0 && [57,58,61].includes(pending.actionId)) guard();
+                        return;
+                    }
                     const id = this.actionFor(text);
                     if (id != null) submit(id);
                 });
@@ -1476,12 +1482,14 @@ const VisionNew = (() => {
     ], [...oldSkills, defend, [23,'やくそう','はやくそうを','heal'], [26,'ホイミ','はホイミを','heal'],
         [22,'うっとり','うっとりしている'], [28,'マヒ回復','しびれがきれた'], ...paralysis]);
     registerTextBattle('zilyadama_new_arugo', [2,1], [
+        [21,'みとれる',/はあに[み果見□]とれている/,false,{repeatAfterBlank:true}],
         [73,'マホトラ','マホトラを'], [74,'スカラ','スカラを'],
         [75,'いなずま','いなずまを',true], [76,'バギ','バギを',true],
         [77,'バギ（暴走）','バギがぼうそうした',true,{replaces:76}]
     ], [...oldSkills, herb, defend, [1001,'メタル斬り','メタル斬り',true]]);
     registerTextBattle('nusisama1_v2_new_arugo', [1], [
-        [71,'つなみ','つなみを',true], [72,'なぎはらい','なぎはら',true]
+        [1,'通常攻撃',/^ぬしさまのこうげさ[！!□]?$/,true],
+        [71,'つなみ','つなみを',true], [72,'なぎはらい',/な[ぎざさ]はら/,true]
     ], [...oldSkills, herb, defend]);
     registerTextBattle('nusisama2_new_arugo', [2], [critical,
         [69,'つなみ','つなみを',true], [70,'なぎはらい','なぎはら',true]
@@ -1620,7 +1628,7 @@ const VisionNew = (() => {
 
     const pandermCues = [
         ['ボミオス',70], ['ルカナン',71], ['あまいいき',72], ['特やくそう',50],
-        ['特どくけしそう',55], ['ねむっている',35], [failedFlee,53],
+        ['特どくけしそう',55], ['ねむっている',35], ['目をさました',40], [failedFlee,53],
         ['ミラクルソード',54], ['アクロバットスターになった',56], ['ドラゴン斬り',73]
     ];
     registerBoss('bilyouma_new_arugo', {
@@ -1632,6 +1640,7 @@ const VisionNew = (() => {
             25: {names:{ja:'攻撃（あ）', en:'Attack (ally)'}, ally:true, damage:true},
             27: defendAction,
             35: {names:{ja:'ねむっている', en:'Asleep'}, ally:true, damage:false},
+            40: {names:{ja:'眠り回復', en:'Wake up'}, ally:true, damage:false},
             50: {names:{ja:'特やくそう', en:'Special medicine'}, ally:true, damage:false},
             53: {names:{ja:'にげる', en:'Flee'}, ally:true, damage:false},
             55: {names:{ja:'特どくけしそう', en:'Special antidote'}, ally:true, damage:false},
@@ -1661,10 +1670,20 @@ const VisionNew = (() => {
         return pandermCues.find(([cue]) => str.includes(cue))?.[1] ?? null;
     }
 
-    function bilyouma({register, submit, guard}) {
+    function bilyouma({register, submit, guard, getBattleState}) {
         register(str => {
             const id = pandermAction(str);
             if (id == null) return;
+            if (id === 40) {
+                const state = getBattleState?.();
+                const last = state?.history.at(-1);
+                // A hit after the hero acted only ends sleep. Before the hero
+                // acts it cancels that slot, logged as SLEEPING by this BE.
+                if (last?.actionId === 1 && last.damage > 0) {
+                    if (state.slot > 1 && !state.history.some(a => a.turn === state.turn && a.actionId === 35)) submit(35);
+                    return;
+                }
+            }
             submit(id);
             if (id !== 1 && id !== 25) return;
             register.await(str => {
