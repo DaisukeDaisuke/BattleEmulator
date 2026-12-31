@@ -1819,7 +1819,7 @@ struct BattleDirection { std::int64_t x, z; };
 
 // The following setup reads the attacker's impact coordinates for 021E2904,
 // not the cell reserved by the route. Keep start/goal/auxiliary intact.
-inline void CommitHeroAttackApproach(std::uint16_t targetId) noexcept {
+inline void CommitHeroAttackApproach(std::uint16_t targetId, bool mercurialThrust) noexcept {
     auto& state = ThreadContext();
     const auto target = FindPresentationActorIndex(targetId);
     if (target >= state.presentationActorCount) return;
@@ -1829,9 +1829,10 @@ inline void CommitHeroAttackApproach(std::uint16_t targetId) noexcept {
     const auto dz = detail::BattleWorldZ(hero) - detail::BattleWorldZ(foe);
     if (!dx && !dz) return;
     const auto [ux, uz] = NormalizeBattleDirection(dx, dz);
-    // Observed JPN stop distance against 012a: 7576 with spear, 6552 unarmed.
+    // JPN stop distance against 012a: 8804 for Mercurial Thrust (after
+    // 0x4F pair placement), 7576 for a normal spear attack, 6552 unarmed.
     constexpr auto bare = ResolvePlayerProfileFromEquipment(0x3382, kNoEquipmentItemId);
-    const int reach = state.presentationMembershipProfiles[0] == bare ? 0xc00 : 0x1000;
+    const int reach = mercurialThrust ? 0x14cc : state.presentationMembershipProfiles[0] == bare ? 0xc00 : 0x1000;
     const int distance = foe.battleRadius / 2 + reach;
     // Round the signed travel from the attacker's origin, not the remaining
     // distance from the target. One Q12 unit can change 021E2904's pivot.

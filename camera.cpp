@@ -832,8 +832,8 @@ void camera::Main(int *position, const int32_t *actions, const BattleActorRef *a
             );
         }
         if (placements) (void)ApplyMinedCameraPlacementBounds(placements, 0, runtimeActorId, runtimeTargetId);
-        if (after == BattleEmulator::ATTACK_ALLY && hasPresentationRecord) {
-            CommitHeroAttackApproach(runtimeTargetId);
+        if (hasPresentationRecord && (after == BattleEmulator::ATTACK_ALLY || after == BattleEmulator::MERCURIAL_THRUST)) {
+            CommitHeroAttackApproach(runtimeTargetId, after == BattleEmulator::MERCURIAL_THRUST);
         }
         if (after != BattleEmulator::ATTACK_ALLY) {//味方の攻撃→上空だとフリーカメラが特異点の挙動する
             preemptive = false;

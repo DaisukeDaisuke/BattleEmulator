@@ -6,6 +6,7 @@
 
 namespace {
 using B = BattleEmulator;
+using CharmAilment = Player::CharmAilment;
 using namespace dq9::freecam::fast;
 thread_local uint64_t processed;
 constexpr BattleActorRef ref(int i) {
@@ -89,8 +90,17 @@ struct Turn {
         for(int j=1;j<s.count;j++)if(s.players[j].alive())rage(j,healing);
     }
     int select(int i,int& target) {
-        if(roll(0x21588ec)==0 && roll(0x2158964)<90){target=i;return B::INACTIVE_ENEMY;}
-        const auto& p=s.players[i];
+        auto& p=s.players[i];
+        if(roll(0x21588ec)==0){
+            // JPN 021587cc: table 02183b58 selects a self-targeted 503 in
+            // all three cases. Both species allow paralysis (+4e: 25/50)
+            // and confusion (+4a: 50/50); these are gates, not extra rolls.
+            const int effect=roll(0x2158964);
+            if(effect>=95)p.charmAilment=CharmAilment::Confusion;
+            else if(effect>=90)p.charmAilment=CharmAilment::Paralysis;
+            target=i;
+            return B::INACTIVE_ENEMY;
+        }
         int v=roll<256>(0x208aca8);
         target=0;
         if(i==1) {
@@ -187,8 +197,11 @@ struct Turn {
             auto& p=s.players[t];
             const int rate=id==B::ATTACK_ALLY?(s.bareHands?200:500):id==B::MULTITHRUST?250/hits:id==B::THUNDER_THRUST?0:id==B::VITAL_POINT_THRUST?125:250;
             bool crit=roll<10000>(0x2158584)<rate;
-            skip(0x21587b0);
-            bool miss=roll(0x21586fc)<(t==1?8:0);
+            bool miss=false;
+            if(p.charmAilment!=CharmAilment::Paralysis){
+                skip(0x21587b0);
+                miss=roll(0x21586fc)<(t==1?8:0);
+            }
             skip(0x2157f58);
             int base=physical(hero.atk,p.def);
             if(id==B::MULTITHRUST||id==B::VITAL_POINT_THRUST)base/=2;
@@ -208,7 +221,10 @@ struct Turn {
             p.hp=fatal?0:std::max(0,hp-dmg);
             if(dmg){
                 if(p.hp && ((2*hp>=p.maxHp&&2*p.hp<p.maxHp)||(4*hp>=p.maxHp&&4*p.hp<p.maxHp)))rage(t);
-                skip(0x2158ac4);skip(0x21e54fc);
+                // 02158a08 uses the existing damage recovery draw (enemy: 25%).
+                if(roll(0x2158ac4)<25&&p.charmAilment==CharmAilment::Confusion)
+                    p.charmAilment=CharmAilment::None;
+                skip(0x21e54fc);
             }
             anyCrit|=crit;
             record(0,id,t,dmg,before,crit,miss,fatal);before=pos();
@@ -395,7 +411,7 @@ struct Turn {
         }
         if(log)log->records.back().rngAfter=pos();
     }
-    void run(B::Command cmd){
+    bool run(B::Command cmd){
         if(!s.sleep)guardDivisor=cmd.action==B::DEFENDING_CHAMPION?10:cmd.action==B::DEFENCE?2:1;
         struct Speed{int actor;float value;};
         Speed q[B::ACTOR_COUNT];int n=0;
@@ -425,9 +441,17 @@ struct Turn {
             }
         }
         for(int j=1;j<n;j++)skip(0x2160d64);
-        for(int j=0;j<n&&!s.finished;j++)if(s.players[q[j].actor].alive())act(q[j].actor,cmd);
+        for(int j=0;j<n&&!s.finished;j++){
+            int i=q[j].actor;
+            if(!s.players[i].alive())continue;
+            // A faster strike may already have cured confusion. Otherwise
+            // the next afflicted action is not modeled; never run normal AI.
+            if(s.players[i].charmAilment!=CharmAilment::None)return false;
+            act(i,cmd);
+        }
         if(!s.finished)skip(0x215962c);
         if(s.charge)--s.charge;
+        return true;
     }
 };
 }
@@ -493,7 +517,8 @@ bool B::IsHeroCommandSelectable(const CombatState& s,Command c) noexcept {
 bool B::PrepareCombat(CombatState& s,Command c,CameraContinuation& cam,BattleResult* r,bool trace){
     if(!IsHeroCommandSelectable(s,c))return false;
     if(!s.sleep&&c.bareHands!=s.bareHands){s.bareHands=c.bareHands;s.recalc();}
-    cam={};Turn{s,cam,r,trace}.run(c);++processed;return true;
+    cam={};++processed;
+    return Turn{s,cam,r,trace}.run(c);
 }
 void B::SyncEquipment(State& s) noexcept {
     constexpr auto spear=ResolvePlayerProfileFromEquipment(0x3382,0x5021);

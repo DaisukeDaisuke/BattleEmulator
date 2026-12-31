@@ -203,7 +203,11 @@ struct Search {
             Cmd c{B::TURN_SKIPPED};
             if(b.cmd<commands.size()&&!automatic(b.state,commands[b.cmd]))c=commands[b.cmd++];
             B::CameraContinuation cam;
-            if(!w.prepare(c,cam,replay?&log:nullptr)||!observations(b,cam))continue;
+            if(!B::IsHeroCommandSelectable(b.state,c))continue;
+            // An unsupported enemy continuation is not evidence against
+            // this camera history. Do not verify a policy on the others alone.
+            if(!w.prepare(c,cam,replay?&log:nullptr))return false;
+            if(!observations(b,cam))continue;
             children.clear();expand(b,cam,c,children);
             for(auto& child:children)nextIndex.retain(layer,{child,w.cost});
         }
