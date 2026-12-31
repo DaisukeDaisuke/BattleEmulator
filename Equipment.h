@@ -107,9 +107,12 @@ inline constexpr Equipment DragonWarriorBoots("Dragon warrior boots", {
  * @note この配列はconstexprとして定義されているため、コンパイル時に初期化され、実行時に変更することはできません。
  * @note 配列内の順序は、装備品管理や計算処理で一貫性を保つために重要です。
  */
-// 同様に、配列も inline 化
-inline constexpr std::array<Equipment, 5> allEquipments = {
-    DarkShield, DragonWarriorGloves, EtherealArmour, EnchantedGloves, DragonWarriorBoots
+inline constexpr std::array allEquipments = {
+    DarkShield,
+#if defined(RUBII)
+    DragonWarriorGloves, // 竜戦士のかぶとはギュメイ2のみ
+#endif
+    EtherealArmour, EnchantedGloves, DragonWarriorBoots
 };
 
 

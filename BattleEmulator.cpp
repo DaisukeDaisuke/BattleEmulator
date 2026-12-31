@@ -798,8 +798,6 @@ double BattleEmulator::FUN_021dbc04(int baseHp, double maxHp) {
 
 //コンパイラが毎回コピーするコードを生成するからグローバルスコープに追い出しとく
 const int proportionTable2[9] = {90, 90, 64, 32, 16, 8, 4, 2, 1}; //最後の項目を調べるのは手動　P:\lua\isilyudaru\hissatuteki.lua
-const int proportionTable3[9] = {279, 248, 217, 186, 155, 124, 93, 62, 31}; //6ダメージ以下で0% 309
-// double proportionTable1[9] = {0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 3.0, 0.2, 0.1};// 21/70が2.99999...になるから最初から20/70より大きい2.89にしちゃう
 constexpr double Enemy_TensionTable[4] = {1.3, 2.0, 3.0, 4.5}; //一部の敵は特殊テンションテーブルを倍率として使う
 
 
@@ -2069,8 +2067,14 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
             (*position)++; //関係ない
             (*position)++; //会心
             (*position)++; //回避
-            FUN_0207564c(position, players[attacker].defaultATK, players[attacker].def);
-            (*position)++; //不明 0x021e54fc
+            // 行動不能でも自己対象のダメージ判定がある。素手＋スカラ等では基礎値が0になる。
+            baseDamage = FUN_0207564c(position, players[attacker].defaultATK, players[attacker].def);
+            if (baseDamage == 0) {
+                baseDamage = lcg::getPercent<2>(position); // 0x021e81a0
+            }
+            if (baseDamage != 0) {
+                (*position)++; // 0x021e54fc
+            }
             baseDamage = 0;
             resetCombo(NowState);
             players[attacker].TensionLevel = 0;
@@ -2252,11 +2256,10 @@ void BattleEmulator::process7A8(int *position, int baseDamage, Player players[2]
         return;
     }
     auto percent_tmp = lcg::getPercent<100>(position);
-    double tmp = baseDamage;
-
-    auto baseDamage_tmp = static_cast<int>(floor(tmp));
+    // 必殺チャージ判定は被ダメージが最大HPの何割を超えたかで決まる（最大HP301なら211で7割超）。
+    const int maxHp = static_cast<int>(players[defender].maxHp);
     for (int i = 0; i < 9; ++i) {
-        if (baseDamage_tmp >= proportionTable3[i]) {
+        if (baseDamage * 10 > maxHp * (9 - i)) {
             if (percent_tmp < proportionTable2[i]) {
                 players[defender].specialCharge = true;
                 players[defender].specialChargeTurn = 8;
