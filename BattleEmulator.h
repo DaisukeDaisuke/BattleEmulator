@@ -138,7 +138,8 @@ public:
 	// Reserved ecosystem common IDs are kept, not re-used for other actions.
 	static constexpr int FLEE_ENEMY = 195;
     static constexpr int LARIHOMA = 196, CALL_HELP = 197, BLADE_BLUNTER = 198, CURESLIME_HEAL = 199;
-    static constexpr int MAX_COMMON_ACTION_ID = CURESLIME_HEAL;
+    static constexpr int CONFUSION_FAILED_CALL = 200; // DQ9 0x0394
+    static constexpr int MAX_COMMON_ACTION_ID = CONFUSION_FAILED_CALL;
 
     struct SearchCommand {
         int action = -1;
@@ -148,7 +149,6 @@ public:
         bool cameraParam5 = false;
     };
 
-    // Shared BattleEmulator ecosystem/common action IDs are currently below 200.
     // Reserve 13 bits so IDs up to 8191 remain representable while leaving the
     // upper bits available for compact per-command metadata.
     static constexpr int HERO_ACTION_MASK = 0x1FFF;

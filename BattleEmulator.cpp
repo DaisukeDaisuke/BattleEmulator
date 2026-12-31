@@ -89,18 +89,8 @@ struct Turn {
     void rageAll(bool healing=false){
         for(int j=1;j<s.count;j++)if(s.players[j].alive())rage(j,healing);
     }
-    int select(int i,int& target) {
-        auto& p=s.players[i];
-        if(roll(0x21588ec)==0){
-            // JPN 021587cc: table 02183b58 selects a self-targeted 503 in
-            // all three cases. Both species allow paralysis (+4e: 25/50)
-            // and confusion (+4a: 50/50); these are gates, not extra rolls.
-            const int effect=roll(0x2158964);
-            if(effect>=95)p.charmAilment=CharmAilment::Confusion;
-            else if(effect>=90)p.charmAilment=CharmAilment::Paralysis;
-            target=i;
-            return B::INACTIVE_ENEMY;
-        }
+    int selectAI(int i,int& target) {
+        const auto& p=s.players[i];
         int v=roll<256>(0x208aca8);
         target=0;
         if(i==1) {
@@ -144,6 +134,47 @@ struct Turn {
         if(2*p.atk<=hero.def){skip(0x216139c);skip(0x21613b0);}
         return B::ATTACK_ENEMY;
     }
+    int select(int i,int& target) {
+        auto& p=s.players[i];
+        // JPN 02158dfc: paralysis blocks the charm check, confusion does not.
+        // Both monsters have AI timing 2 (mons_btl_data2 +0x10 bits 3..4):
+        // unless charmed, select the move AND target before overriding them.
+        const bool charmed=p.charmAilment!=CharmAilment::Paralysis&&roll(0x21588ec)==0;
+        const int effect=charmed?roll(0x2158964):0;
+        const int move=charmed?B::INACTIVE_ENEMY:selectAI(i,target);
+        const bool canRecover=p.charmAilment!=CharmAilment::None&&p.charmTurns<=0;
+        // 02159abc: the old status gets its recovery check before action 503
+        // can apply a new one. Strict > against .625, .75, .875, 1.0.
+        if(canRecover){
+            constexpr int thresholds[]={63,75,88,100};
+            if(roll(0x2159b10)<thresholds[-p.charmTurns]){
+                target=i;
+                const bool paralyzed=p.charmAilment==CharmAilment::Paralysis;
+                p.setCharmAilment(CharmAilment::None);
+                return paralyzed?B::CURE_PARALYSIS:B::CURE_CONFUSION;
+            }
+            --p.charmTurns;
+        }else skip(0x2159b10);
+        if(!charmed&&p.charmAilment==CharmAilment::None)return move;
+        target=i;
+        if(charmed){
+            // 02183b58: both species pass the resistance gates, no extra roll.
+            if(effect>=95)p.setCharmAilment(CharmAilment::Confusion);
+            else if(effect>=90)p.setCharmAilment(CharmAilment::Paralysis);
+            return B::INACTIVE_ENEMY;
+        }
+        if(p.charmAilment==CharmAilment::Paralysis)return B::PARALYSIS;
+        // 02160dfc always draws, even if there is no other living enemy.
+        if(roll<2>(0x2160e14)==0){
+            int others[B::ACTOR_COUNT],n=0;
+            for(int j=1;j<s.count;j++)if(j!=i&&s.players[j].alive())others[n++]=j;
+            if(n){target=others[pick(0x21555a4,n)];return B::CONFUSION_PARTY_ATTACK;}
+        }
+        // Scripted enemy table: failed call (394), not party flee (396).
+        constexpr int actions[]={B::CONFUSION_CANT_DECIDE,B::CONFUSION_TO_PARALYSIS,
+                                 B::CONFUSION_FAILED_ATTACK,B::CONFUSION_FAILED_CALL};
+        return actions[roll<4>(0x2160f10)];
+    }
     void record(int i,int id,int t,int damage,int before,bool crit=false,bool miss=false,bool instantDeath=false) {
         // Same event boundary as the full log, without allocating HP/MP snapshots
         // for speculative turns. IDs are < 256 and damage fits in 16 bits.
@@ -178,6 +209,21 @@ struct Turn {
         if(critical)rageAll();
         charge(0,true);
     }
+    bool enemyBlocks(int t){
+        if(s.players[t].charmAilment==CharmAilment::Paralysis)return false;
+        skip(0x21587b0);
+        return roll(0x21586fc)<(t==1?8:0);
+    }
+    void damageEnemy(int t,int dmg,bool fatal,bool byHero){
+        auto& p=s.players[t];
+        const int hp=p.hp;
+        p.hp=fatal?0:std::max(0,hp-dmg);
+        if(!dmg)return;
+        if(byHero&&p.hp&&((2*hp>=p.maxHp&&2*p.hp<p.maxHp)||(4*hp>=p.maxHp&&4*p.hp<p.maxHp)))rage(t);
+        if(roll(0x2158ac4)<25&&p.charmAilment==CharmAilment::Confusion)
+            p.setCharmAilment(CharmAilment::None);
+        skip(0x21e54fc);
+    }
     void strike(int id,int t,int before,int hits) {
         int targets[4]{t},live[B::ACTOR_COUNT],n=0;
         if(id==B::MULTITHRUST){
@@ -197,11 +243,7 @@ struct Turn {
             auto& p=s.players[t];
             const int rate=id==B::ATTACK_ALLY?(s.bareHands?200:500):id==B::MULTITHRUST?250/hits:id==B::THUNDER_THRUST?0:id==B::VITAL_POINT_THRUST?125:250;
             bool crit=roll<10000>(0x2158584)<rate;
-            bool miss=false;
-            if(p.charmAilment!=CharmAilment::Paralysis){
-                skip(0x21587b0);
-                miss=roll(0x21586fc)<(t==1?8:0);
-            }
+            bool miss=enemyBlocks(t);
             skip(0x2157f58);
             int base=physical(hero.atk,p.def);
             if(id==B::MULTITHRUST||id==B::VITAL_POINT_THRUST)base/=2;
@@ -217,15 +259,7 @@ struct Turn {
             int dmg=miss?0:int(crit&&id!=B::THUNDER_THRUST?std::max(critical,boosted*1.2f):boosted);
             if(!miss&&!dmg)dmg=roll<2>(0x21e81a0);
             bool fatal=!miss&&id==B::VITAL_POINT_THRUST&&roll(0x21e4f04)<7;
-            const int hp=p.hp;
-            p.hp=fatal?0:std::max(0,hp-dmg);
-            if(dmg){
-                if(p.hp && ((2*hp>=p.maxHp&&2*p.hp<p.maxHp)||(4*hp>=p.maxHp&&4*p.hp<p.maxHp)))rage(t);
-                // 02158a08 uses the existing damage recovery draw (enemy: 25%).
-                if(roll(0x2158ac4)<25&&p.charmAilment==CharmAilment::Confusion)
-                    p.charmAilment=CharmAilment::None;
-                skip(0x21e54fc);
-            }
+            damageEnemy(t,dmg,fatal,true);
             anyCrit|=crit;
             record(0,id,t,dmg,before,crit,miss,fatal);before=pos();
         }
@@ -328,16 +362,14 @@ struct Turn {
         // A faster hit can wake a hero who had no queued command. There
         // is then no action record and no 02159b10 draw for the hero.
         if(!i&&!s.sleep&&(commandCancelled||id==B::TURN_SKIPPED||id==B::SLEEPING||id==B::CURE_SLEEPING))return;
-        int wake=0;
-        if(!i&&s.sleep)wake=roll(0x2159b10);
-        else skip(0x2159b10);
         if(!i){
             if(s.sleep){
                 constexpr int pct[]={0,0,38,63,88,100};
-                if(wake<pct[s.sleep]){s.sleep=0;id=B::CURE_SLEEPING;}
+                if(roll(0x2159b10)<pct[s.sleep]){s.sleep=0;id=B::CURE_SLEEPING;}
                 else{id=B::SLEEPING;++s.sleep;}
-            }else if(!B::SelfCommand(id)){
-                t=cmd.target<1?first(s):cmd.target;
+            }else{
+                skip(0x2159b10);
+                if(!B::SelfCommand(id))t=cmd.target<1?first(s):cmd.target;
             }
         }
         int k=cam.count++;cam.actions[k]=id;cam.actors[k]=ref(i);cam.targets[k]=ref(t);
@@ -358,11 +390,16 @@ struct Turn {
             int dmg=0;bool miss=false;
             if(id==B::LARIHOMA){skip(0x2158584);skip(0x21ec6f8);}
             else {skip(0x21ec6f8);skip(0x2158584);}
-            if(melee&&!s.sleep)miss=roll(0x21587b0)<2||roll(0x21586fc)<7;
+            if(id==B::CONFUSION_PARTY_ATTACK)miss=enemyBlocks(t);
+            else if(melee&&!s.sleep)miss=roll(0x21587b0)<2||roll(0x21586fc)<7;
             int hit=0;
             if(id==B::LARIHOMA)hit=roll(0x2157f58);
             else skip(0x2157f58);
-            if(melee){
+            if(id==B::CONFUSION_PARTY_ATTACK){
+                const int base=physical(p.atk,s.players[t].def);
+                if(!miss)dmg=base?base:roll<2>(0x21e81a0);
+                damageEnemy(t,dmg,false,false);
+            }else if(melee){
                 int base=physical(p.atk,hero.def);
                 if(!miss){
                     bool rescue=!base;
@@ -399,6 +436,9 @@ struct Turn {
                 auto dummy=physical(i?p.atk:s.baseAtk(),p.def);
                 if(id==B::PSYCHE_UP_ALLY){if(s.tension<3||(s.tension==3&&!roll<2>(0x2087fb4)))s.tension=std::min(4,s.tension+1);}
                 else if(dummy)skip(0x21e54fc);
+                // 393: monster success is fixed at 100, attribute 0. Only
+                // party casters draw the extra float at 0215816c (02157dc8).
+                if(id==B::CONFUSION_TO_PARALYSIS)p.setCharmAilment(CharmAilment::Paralysis);
                 if(!i && id!=B::SLEEPING && id!=B::CURE_SLEEPING){charge(0);charge(0,true);}
             }
             record(i,id,t,dmg,before,false,miss);
@@ -407,11 +447,13 @@ struct Turn {
         if(!s.finished){
             skip(0x2159d40);
             if(!i)postHero(k);
+            // 0215b174 ticks the new counter even on the inflicting action.
+            else if(p.charmTurns>0)--p.charmTurns;
             if(i==1&&s.armorRage)--s.armorRage;
         }
         if(log)log->records.back().rngAfter=pos();
     }
-    bool run(B::Command cmd){
+    void run(B::Command cmd){
         if(!s.sleep)guardDivisor=cmd.action==B::DEFENDING_CHAMPION?10:cmd.action==B::DEFENCE?2:1;
         struct Speed{int actor;float value;};
         Speed q[B::ACTOR_COUNT];int n=0;
@@ -443,15 +485,10 @@ struct Turn {
         for(int j=1;j<n;j++)skip(0x2160d64);
         for(int j=0;j<n&&!s.finished;j++){
             int i=q[j].actor;
-            if(!s.players[i].alive())continue;
-            // A faster strike may already have cured confusion. Otherwise
-            // the next afflicted action is not modeled; never run normal AI.
-            if(s.players[i].charmAilment!=CharmAilment::None)return false;
-            act(i,cmd);
+            if(s.players[i].alive())act(i,cmd);
         }
         if(!s.finished)skip(0x215962c);
         if(s.charge)--s.charge;
-        return true;
     }
 };
 }
@@ -475,6 +512,13 @@ const char* B::getActionName(int id) noexcept {
     case LARIHOMA:return "Kasnooze";case BLADE_BLUNTER:return "BladeBlunter";
     case CALL_HELP:return "CallCureslime";case CURESLIME_HEAL:return "Fullheal";
     case SLEEPING:return "Asleep";case CURE_SLEEPING:return "Wake";case INACTIVE_ENEMY:return "Charmed";
+    case PARALYSIS:return "Paralyzed";case CURE_PARALYSIS:return "CureParalysis";
+    case CONFUSION_PARTY_ATTACK:return "ConfusionPartyAttack";
+    case CONFUSION_CANT_DECIDE:return "ConfusionCantDecide";
+    case CONFUSION_TO_PARALYSIS:return "ConfusionToParalysis";
+    case CONFUSION_FAILED_ATTACK:return "ConfusionFailedAttack";
+    case CONFUSION_FAILED_CALL:return "ConfusionFailedCall";
+    case CURE_CONFUSION:return "CureConfusion";
     default:return "Unsupported";}
 }
 int B::MpCost(int id) noexcept {
@@ -517,8 +561,7 @@ bool B::IsHeroCommandSelectable(const CombatState& s,Command c) noexcept {
 bool B::PrepareCombat(CombatState& s,Command c,CameraContinuation& cam,BattleResult* r,bool trace){
     if(!IsHeroCommandSelectable(s,c))return false;
     if(!s.sleep&&c.bareHands!=s.bareHands){s.bareHands=c.bareHands;s.recalc();}
-    cam={};++processed;
-    return Turn{s,cam,r,trace}.run(c);
+    cam={};Turn{s,cam,r,trace}.run(c);++processed;return true;
 }
 void B::SyncEquipment(State& s) noexcept {
     constexpr auto spear=ResolvePlayerProfileFromEquipment(0x3382,0x5021);

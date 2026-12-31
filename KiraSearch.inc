@@ -51,12 +51,25 @@ std::string dumpTable(const std::vector<Row>& rows){
 using Cost=std::pair<int,int>;
 constexpr Cost infinity{1000000,1000000};
 using Clock=std::chrono::steady_clock;
-// A surviving foe must still act this turn even if every other foe
-// dies. With both groups alive only Multithrust could clear both at once.
-Cost lowerBound(const B::CombatState& s,Cost cost){
+struct EnemyCount {
     int live=0;
-    for(int i=1;i<s.count;i++)live+=s.players[i].alive();
+    bool friendlyFire=false;
+    explicit EnemyCount(const B::CombatState& s){
+        for(int i=1;i<s.count;i++)if(s.players[i].alive()){
+            ++live;
+            friendlyFire|=s.players[i].charmAilment==Player::CharmAilment::Confusion;
+        }
+        friendlyFire&=live>1;
+    }
+};
+Cost lowerBound(const B::CombatState& s,Cost cost){
+    const EnemyCount enemies(s);
+    const int live=enemies.live;
     cost.first+=live;
+    // A confused enemy's action can itself be another enemy's kill record.
+    if(enemies.friendlyFire)return cost;
+    // Otherwise each surviving foe must still act. Only Multithrust can
+    // clear both groups in a single hero action.
     if(s.sleep)cost.first+=live;
     else if(live>1&&s.players[1].alive()){
         // Best spear with the current buff, maximum spread and a critical.
@@ -204,8 +217,7 @@ struct Search {
             if(b.cmd<commands.size()&&!automatic(b.state,commands[b.cmd]))c=commands[b.cmd++];
             B::CameraContinuation cam;
             if(!B::IsHeroCommandSelectable(b.state,c))continue;
-            // An unsupported enemy continuation is not evidence against
-            // this camera history. Do not verify a policy on the others alone.
+            // A simulation failure is not evidence against this camera history.
             if(!w.prepare(c,cam,replay?&log:nullptr))return false;
             if(!observations(b,cam))continue;
             children.clear();expand(b,cam,c,children);
@@ -321,8 +333,8 @@ struct Search {
         const auto& first=parents.front();
         const auto& state=first.b.state;
         Moves choices=legalMoves(state);
-        int live=0;
-        for(int j=1;j<state.count;j++)live+=state.players[j].alive();
+        const EnemyCount enemies(state);
+        const int live=enemies.live;
         int accepted=0;
         for(auto choice:choices){
             Cmd c=choice.move;
@@ -333,7 +345,7 @@ struct Search {
             if(state.sleep||B::SelfCommand(c.action)||c.action==B::FLEE_ALLY)kills=0;
             else if(c.action==B::MULTITHRUST)kills=std::min(4,live);
             else if(c.action==B::ZARAKI&&(c.target>=2||!state.players[1].alive()))kills=live-state.players[1].alive();
-            if(Cost{first.cost.first+2*live-kills,first.cost.second}>=limit)continue;
+            if(!enemies.friendlyFire&&Cost{first.cost.first+2*live-kills,first.cost.second}>=limit)continue;
             int worst=0,sum=0;bool ok=true;
             decltype(B::CameraContinuation::events) firstEvents;
             int firstHp=0;
@@ -587,8 +599,8 @@ int benchmark(){
             if(!w.prepare(c,cam,&log))throw std::runtime_error("unavailable benchmark command");
             for(auto& r:log.records){
                 if(r.actor)enemy.push_back(r.action);
-                switch(r.action){case 1:case 25:case 34:case 44:case 45:case 69:case 70:case 198:
-                    damages.push_back(r.damage|((r.actor?damage_source::enemy:damage_source::ally)<<16));}
+                if(displaysDamage(r.action))
+                    damages.push_back(r.damage|((r.actor?damage_source::enemy:damage_source::ally)<<16));
             }
             std::vector<Branch> next;expand(w.b,cam,c,next);
             if(next.empty())throw std::runtime_error("unresolved benchmark camera");

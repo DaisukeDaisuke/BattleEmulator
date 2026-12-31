@@ -41,6 +41,7 @@ enum class CameraRule {
 [[nodiscard]] constexpr CameraRule RuleForAction(const int action) noexcept {
     switch (action) {
         case BattleEmulator::ATTACK_ENEMY:
+        case BattleEmulator::CONFUSION_PARTY_ATTACK:
         case BattleEmulator::ATTACK_ALLY:
         case BattleEmulator::BEAST_THRUST:
         case BattleEmulator::VITAL_POINT_THRUST:

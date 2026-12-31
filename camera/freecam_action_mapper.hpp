@@ -73,6 +73,7 @@ inline constexpr auto kFreeCameraActions = [] {
     //C:\Users\owner\Documents\tunnelworkspace\battle_harness\dq9-action-target-classification.csv
     //mapperの謎のintはすでにデータマイニング済みだぞ何してんの？本当に何を四天王
     actions[BattleEmulator::ATTACK_ENEMY] = Bind<BattleEmulator::ATTACK_ENEMY>();
+    actions[BattleEmulator::CONFUSION_PARTY_ATTACK] = Bind<BattleEmulator::CONFUSION_PARTY_ATTACK>();
     actions[BattleEmulator::LARIHOMA] = Bind<BattleEmulator::LARIHOMA>();
     actions[BattleEmulator::BLADE_BLUNTER] = Bind<BattleEmulator::BLADE_BLUNTER>();
     actions[BattleEmulator::CURESLIME_HEAL] = Bind<BattleEmulator::CURESLIME_HEAL>();

@@ -67,7 +67,17 @@ void prepare(const char* text){
         std::istringstream in(str);int count=0;
         for(std::string token;in>>token;){if(++count>349)throw std::invalid_argument("too many inputs");append(token);}
     };
-    parse(input.substr(0,a),[](auto x){int id=small(x);if(id!=1&&id!=21&&(id<196||id>199))throw std::invalid_argument("invalid enemy action");enemy.push_back(id);});
+    parse(input.substr(0,a),[](auto x){
+        int id=small(x);
+        switch(id){
+        case B::ATTACK_ENEMY:case B::INACTIVE_ENEMY:case B::LARIHOMA:case B::CALL_HELP:
+        case B::BLADE_BLUNTER:case B::CURESLIME_HEAL:case B::PARALYSIS:case B::CURE_PARALYSIS:
+        case B::CONFUSION_PARTY_ATTACK:case B::CONFUSION_CANT_DECIDE:case B::CONFUSION_TO_PARALYSIS:
+        case B::CONFUSION_FAILED_ATTACK:case B::CONFUSION_FAILED_CALL:case B::CURE_CONFUSION:
+            enemy.push_back(id);break;
+        default:throw std::invalid_argument("invalid enemy action");
+        }
+    });
     parse(input.substr(a+1,b-a-1),[](auto x){commands.push_back(command(x));});
     parse(input.substr(b+1),[](auto x){int d=small(x);if(d>65535)throw std::invalid_argument("invalid damage");damages.push_back(d);});
     if(!tags.bind(damages.data(),int(damages.size())))throw std::invalid_argument("expected one source per damage");
@@ -78,12 +88,20 @@ struct Branch : Cursor {
     State state;
     lcg::RuntimeState rng;
 };
+bool displaysDamage(int action){
+    switch(action){
+    case B::ATTACK_ENEMY:case B::CONFUSION_PARTY_ATTACK:case B::BLADE_BLUNTER:
+    case B::ATTACK_ALLY:case B::MULTITHRUST:case B::MERCURIAL_THRUST:case B::THUNDER_THRUST:
+    case B::BEAST_THRUST:case B::VITAL_POINT_THRUST:return true;
+    default:return false;
+    }
+}
 bool observations(Cursor& b,const B::CameraContinuation& cam){
     for(int i=0;i<cam.records;++i){
         const auto& r=cam.events[i];
         bool foe=r.actor!=0;
         if(foe&&b.e<enemy.size()&&enemy[b.e++]!=r.action)return false;
-        switch(r.action){case 1:case 25:case 34:case 44:case 45:case 69:case 70:case 198:break;default:continue;}
+        if(!displaysDamage(r.action))continue;
         if(b.d<damages.size()){
             const int v=damages[b.d++],source=v>>16;
             // OCR supplies one message per Multithrust. Legacy observations
