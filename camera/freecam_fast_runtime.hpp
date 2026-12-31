@@ -1743,9 +1743,10 @@ inline constexpr std::int32_t kCameraActorWorldBound = INT32_C(0x6000);
     // provisional: live DQ9 0x009B is the control case where future goals are
     // assigned but must not be committed at action completion.
     //
-    // Only the ROM-confirmed one-hop non-actor case is advanced here.  Longer
-    // routes have a frame-timed 02049D84 lifecycle and are deliberately left
-    // untouched until that timing is modeled from live evidence.
+    // Two-hop paths also finish before the next selector: after Merami,
+    // 77->68->60 and 69->61->51 reach the observed battle-world endpoints
+    // (21283,18432) and (26604,9216). Longer action-BACT paths still need
+    // the frame timing of 02049D84. Route counts include the starting node.
     const auto* currentActorRoute = FindCurrentRoute(actorId);
     const bool currentActorHasRoute =
         currentActorRoute != nullptr && currentActorRoute->count != 0;
@@ -1756,18 +1757,18 @@ inline constexpr std::int32_t kCameraActorWorldBound = INT32_C(0x6000);
     // selector and no suppression. 021DC5F0 clears that bit on forced shots.
     const bool startsParticipantRoutes = currentActorHasRoute
         || (state.presentationGoalSetupActive && !triggerDecision.param5);
-    const bool completesNonActorOneHopRoutes =
+    const bool completesNonActorRoutes =
         (triggerDecision.source == TriggerSource::action_bact && startsParticipantRoutes)
         || ordinaryAttackCompletesNonActorRoutes;
     if (triggerDecision.callFreeCamera
-        && completesNonActorOneHopRoutes
+        && completesNonActorRoutes
         && state.currentRoutes.valid) {
         for (std::size_t routeIndex = 0; routeIndex < state.currentRoutes.actorCount; ++routeIndex) {
             const auto& route = state.currentRoutes.actors[routeIndex];
             if (route.actorId == actorId
                 || route.actorId == detail::kInvalidPresentationActor
                 || route.count < 2
-                || (!ordinaryAttackCompletesNonActorRoutes && route.count != 2)) {
+                || (!ordinaryAttackCompletesNonActorRoutes && route.count > 3)) {
                 continue;
             }
             const std::size_t participantIndex = FindPresentationActorIndex(route.actorId);
@@ -1787,7 +1788,7 @@ inline constexpr std::int32_t kCameraActorWorldBound = INT32_C(0x6000);
             participant.worldZ = position.z;
             // 02049D84 advances the battle actor +0x44/+0x4C physical world
             // together with the presentation object while this route is in
-            // flight.  A completed one-hop route therefore leaves both
+            // flight. A completed route therefore leaves both
             // coordinate timelines at the route endpoint.
             participant.battleWorldKnown = true;
             participant.battleWorldX = position.x;

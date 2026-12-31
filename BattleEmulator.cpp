@@ -863,22 +863,23 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
             if (genePosition != -1 && Gene[genePosition] != 0 && Gene[genePosition] != -1) {
                 actionTable = HeroActionId(Gene[genePosition]);
                 packedHeroTargetOverride = HeroTargetId(Gene[genePosition]);
-                if (actionTable == TURN_SKIPPED || actionTable == SLEEPING || actionTable == CURE_SLEEPING || actionTable ==
-                    CURE_PARALYSIS || actionTable == PARALYSIS) {
+                if (actionTable == TURN_SKIPPED || actionTable == SLEEPING ||
+                    actionTable == CURE_SLEEPING || actionTable == CURE_PARALYSIS) {
                     actionTable = ATTACK_ALLY;
-                    }
+                }
             } else {
                 actionTable = ATTACK_ALLY;
             }
         }
 
 
-        // A confusion message describes the outcome, not a selectable
-        // command. Never let a healthy hero execute it from a transcript.
-        const int observedConfusion = actionTable == CONFUSION_CANT_DECIDE ||
-            actionTable == CONFUSION_FAILED_ATTACK || actionTable == CONFUSION_FAILED_FLEE
+        // Confusion and paralysis messages describe outcomes, not selectable
+        // commands. Never let a healthy hero execute one from a transcript.
+        const int observedStatusAction = actionTable == CONFUSION_CANT_DECIDE ||
+            actionTable == CONFUSION_TO_PARALYSIS || actionTable == CONFUSION_FAILED_ATTACK ||
+            actionTable == CONFUSION_FAILED_FLEE || actionTable == PARALYSIS
             ? actionTable : -1;
-        if (observedConfusion != -1) actionTable = ATTACK_ALLY;
+        if (observedStatusAction != -1) actionTable = ATTACK_ALLY;
 
         //途中で解除してもいいように2回チェックする
         if (players[0].sleeping) {
@@ -1166,7 +1167,7 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                                 }
                             }
 
-                            if (observedConfusion != -1 && action != observedConfusion && mode != -1 && mode != -2)
+                            if (observedStatusAction != -1 && action != observedStatusAction && mode != -1 && mode != -2)
                                 return false;
                             int target = primaryHeroTarget();
                             if (target < 0) return false;
@@ -1927,12 +1928,19 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player (&players)[4
             const int deathRoll = lcg::getPercent<100>(position); // lr: 0x02157f58
             const int threshold = zaraki ? 29 : 30; // てっこうまじん Death 050
             if (TargetDeathResistancePercent(defender) > 0 && (kaisinn || deathRoll < threshold)) {
-                baseDamage = FUN_0207564c(position, players[attacker].atk, players[defender].def);
+                // The spell's internal hit uses unbuffed ATK. Even a zero
+                // result after the 0/1 roll does not prevent instant death.
+                baseDamage = FUN_0207564c(position, players[attacker].defaultATK, players[defender].def);
                 if (kaisinn) {
                     const float multiplier = lcg::floatRand<15, 20, 10>(position); // lr: 0x02075a10
                     baseDamage = static_cast<int>(baseDamage * multiplier);
                 }
-                (*position)++; // max:100, lr: 0x021e54fc
+                if (baseDamage == 0) {
+                    baseDamage = lcg::getPercent<2>(position); // lr: 0x021e81a0
+                }
+                if (baseDamage != 0) {
+                    (*position)++; // max:100, lr: 0x021e54fc
+                }
                 players[defender].hp = 0;
             }
             if (kaisinn) {
@@ -2327,11 +2335,11 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player (&players)[4
             if (hasKaisinn) {
                 (*position) += 2;
             }
-            if (preHP[defender] > 0) {
-                if (!players[attacker].specialCharge && lcg::getPercent<100>(position) < 1) {
-                    players[attacker].specialCharge = true;
-                    players[attacker].specialChargeTurn = SpecialChargeTurns;
-                }
+            // Charge still rolls if the selected enemy died but another
+            // survived. Killing the last enemy already returned in the loop.
+            if (!players[attacker].specialCharge && lcg::getPercent<100>(position) < 1) { // lr: 0x021edaf4
+                players[attacker].specialCharge = true;
+                players[attacker].specialChargeTurn = SpecialChargeTurns;
             }
             //0x021ec6f8が多分の残りの攻撃回数だけ発生する
 
