@@ -1562,9 +1562,9 @@ const VisionNew = (() => {
         [161,'バギクロス','バギクロスを',true], [162,'いなずま','いなずまを',true]
     ], lateSoloAlly, true);
     registerTextBattle('baruborosu_new_arugo', [2], [claws, darkBreath,
-        [21,'みとれる','みとれて'], [84,'おたけび','おたけびを'], [153,'ドルモーア','ドルモーアを',true],
+        [21,'みとれる',/みとれて|はあに[果見□]とれている/,false,{repeatAfterBlank:true}], [84,'おたけび','おたけびを'], [153,'ドルモーア','ドルモーアを',true],
         [154,'やみのはどう','やみのはどう']
-    ], bossAlly, true);
+    ], lateSoloAlly, true);
     registerTextBattle('erugiosu_new_arugo', [2], [enemyPsyche, critical, kafrizz, skyAttack, disruptive, darkBreath,
         [2,'超高速連打','超高速連打','total',{allowSingle:true}], [5,'じごくのいかずち',/いかずちを|いなずまを/,true],
         [10,'こごえるふぶき','こごえるふぶき',true], [12,'あやしいひとみ',/ひとみがあやしくひかった|あやしいひとみ/],
@@ -1924,7 +1924,7 @@ const VisionNew = (() => {
             // Result cues must agree even if the actor or punctuation flickers.
             // A counter's following damage belongs to the counter, not the missed hit.
             const counter = profile && /^あのカウンター！/.test(text);
-            const guarded = counter || (profile && /ひらりと|はじきかえした|ミス！.*ダメージをうけない/.test(text));
+            const guarded = counter || (profile && /ひらりと|はじきかえした|ミ[スノ]！.*ダメージをうけない/.test(text));
             const key = counter ? 'counter' : guarded ? 'guard' : profile?.actionFor?.(text) ?? text;
             const stable = adjacent && key === previous;
             if (time !== lastTime) {
@@ -1932,7 +1932,8 @@ const VisionNew = (() => {
                 previous = key;
             }
             const damage = numeric(rows,time);
-            if (damage || (stable && !text && time-lastActionAt > .5)) lastAction = null;
+            // みとれる has no result line; a stable blank separates two consecutive actions.
+            if (damage || (stable && !text && (time-lastActionAt > .5 || profile?.actions[lastAction]?.repeatAfterBlank))) lastAction = null;
             if (stable && text && key === shown && lastAction != null) lastActionAt = time;
             // Keep the finished history visible without appending actions from
             // unrelated encounters while waiting for the next boss entrance.
