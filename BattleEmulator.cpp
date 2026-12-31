@@ -2,6 +2,7 @@
 // Created by Owner on 2024/02/05.
 //
 
+#include <bit>
 #include <cstdint>
 #include <vector>
 #include <iostream>
@@ -19,7 +20,6 @@
 #include "BattleResult.h"
 #include "setting.h"
 
-constexpr int baseHP = setting::Ally_MAX_HP;
 constexpr double mitoreP = -0.0330;//見惚れ率
 constexpr double kaisinnP = 200;//会心率
 constexpr double ShieldGuardP = 0.5;//シールドガード率
@@ -671,40 +671,7 @@ double BattleEmulator::FUN_021dbc04(int baseHp, double maxHp) {
     return hp / maxHp;
 }
 
-//コンパイラが毎回コピーするコードを生成するからグローバルスコープに追い出しとく
-constexpr int proportionTable2[9] = {90, 90, 64, 32, 16, 8, 4, 2, 1}; //最後の項目を調べるのは手動　P:\lua\isilyudaru\hissatuteki.lua
-// double proportionTable1[9] = {0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 3.0, 0.2, 0.1};// 21/70が2.99999...になるから最初から20/70より大きい2.89にしちゃう
 const double Enemy_TensionTable[4] = {1.3, 2.0, 3.0, 4.5}; //一部の敵は特殊テンションテーブルを倍率として使う
-
-constexpr std::array<int, 9> makeProportionTable3() {
-    std::array<int, 9> table{};
-    // iを9から1までループし、対応する値を生成する
-    for (int i = 9; i >= 1; --i) {
-        double multiplier = static_cast<double>(i) / 10.0;
-        // base * multiplier の結果は正の数なので、static_cast<int>でfloor相当の効果が得られる
-        int value = static_cast<int>(baseHP * multiplier);
-        table[9 - i] = value + 1;
-    }
-    return table;
-}
-
-constexpr auto proportionTable3 = makeProportionTable3();
-
-/*
-<?php
-$base = 103;
-$results = [];
-
-for ($i = 9; $i >= 1; $i--) {
-    $multiplier = $i / 10;
-    $result = floor($base * $multiplier) + 1;
-    $results[] = $result;
-}
-
-echo implode(", ", $results);
-?>
-*/
-
 
 // 自己対象の物理判定。結果は後続の乱数消費にだけ使い、HPには反映しない。
 void BattleEmulator::ProcessSelfTargetRolls(int *position, const Player &actor) {
@@ -1145,18 +1112,14 @@ int BattleEmulator::FUN_0207564c(int *position, int atk, int def) {
     return random_scale::attackDamage(static_cast<float>(base), rolls.spreadUnit, rolls.attack);
 }
 
-// ダメージごとに最初に該当する必殺チャージ率を求め、最大閾値以上は同じ値を使う。
-constexpr auto chargeChance = [] {
-    std::array<int, proportionTable3[0] + 1> chance{};
-    for (int damage = 0; damage <= proportionTable3[0]; ++damage) {
-        for (int i = 0; i < 9; ++i) {
-            if (damage >= proportionTable3[i]) {
-                chance[damage] = proportionTable2[i];
-                break;
-            }
-        }
+// 最大HPの k 割超で min(90, 2^(k-1))%。乱数から超えるべき割合を逆算する。
+constexpr auto chargeTenths = [] {
+    std::array<uint8_t, 100> table{};
+    // 致死ダメージは判定前に除外するので、10割超は必ず失敗する。
+    for (unsigned roll = 0; roll < table.size(); ++roll) {
+        table[roll] = roll < 90 ? 1 + std::bit_width(roll) : 10;
     }
-    return chance;
+    return table;
 }();
 
 void BattleEmulator::process7A8(int *position, int baseDamage, Player *players, int defender) {
@@ -1169,8 +1132,9 @@ void BattleEmulator::process7A8(int *position, int baseDamage, Player *players, 
                     (*position)++;
                     return;
                 }
-                const int roll = lcg::getPercent<100>(position);
-                if (roll < chargeChance[std::clamp(baseDamage, 0, proportionTable3[0])]) {
+                const unsigned roll = lcg::getPercent<100>(position);
+                const int maxHp = static_cast<int>(players[defender].maxHp);
+                if (baseDamage * 10 > maxHp * chargeTenths[roll]) {
                     players[defender].specialCharge = true;
                     players[defender].specialChargeTurn = 6;
                 }
