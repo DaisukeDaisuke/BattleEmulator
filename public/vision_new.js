@@ -970,17 +970,17 @@ const VisionNew = (() => {
             83:'a', 84:number, 85:'r', 86:number
         },
         anonn_new_arugo: {
-            ...boosts, 1:number, 22:'y', 25:attack, 34:multi, 50:'h', 83:number, 84:'r', 85:number
+            ...boosts, 1:number, 21:'', 22:'y', 25:attack, 34:multi, 50:'h', 83:number, 84:'r', 85:number
         },
         silyarumana_new_arugo: {
-            ...boosts, 1:number, 22:'y', 25:attack, 34:multi, 50:'h',
+            ...boosts, 1:number, 21:'', 22:'y', 25:attack, 34:multi, 50:'h',
             83:'m', 84:n=>`i ${n}`, 85:'t', 86:'d'
         },
         erusionn_new_arugo: {
-            ...boosts, 1:number, 25:attack, 34:multi, 39:'t', 50:'h', 80:number, 81:number, 82:number
+            ...boosts, 1:number, 21:'', 25:attack, 34:multi, 39:'t', 50:'h', 80:number, 81:number, 82:number
         },
         gadonnko_new_arugo: {
-            ...boosts, 1:number, 6:n=>`d${n}`, 17:'i', 22:'y', 24:'', 25:attack, 28:'r',
+            ...boosts, 1:number, 6:n=>`d${n}`, 17:'i', 21:'', 22:'y', 24:'', 25:attack, 28:'r',
             32:'m', 37:'f', 50:'h', 83:n=>`t${n}`, 84:n=>`n${n}`, 85:number
         },
         gureinaru_new_arugo: {
@@ -1141,6 +1141,8 @@ const VisionNew = (() => {
     const kafrizz = [9, 'メラゾーマ', 'メラゾーマを', true];
     const darkBreath = [18, 'やみのほのお', 'やみのほのお', true];
     const skyAttack = [8, '上空から突撃', 'とつげきしてきた', true];
+    // The idle enemy occupies a slot, but the legacy token stream has no marker for it.
+    const mesmerized = [21,'みとれる',/はあに[み果見□]とれている/,false,{repeatAfterBlank:true}];
     const claws = [85, 'ツメできりさく', 'するどいツメ', true];
     const fireBreath = [83, 'かえんのいき', 'もえさかるかえん', true];
     const critical = [6, '痛恨の一撃', 'つうこんのいちげき', true, {replaces:1}];
@@ -1334,7 +1336,7 @@ const VisionNew = (() => {
             if (allyHit[2].test(text)) return 25;
             if (defendCue.test(text)) return 27;
             if (!text.startsWith('あ') && enemyHit[2].test(text)) return 1;
-            if (/はあに[み果見□]とれている/.test(text)) return 21;
+            if (/はあに[み果見□]とれて(?:いる|こんらんした|シビれた)/.test(text)) return 21;
             if (healPowerUp.test(text)) return null;
             if (/^あ[はの]/.test(text) && text.includes('ベホマを')) return 37;
             return armorCues.find(([cue])=>text.includes(cue))?.[1] ?? null;
@@ -1482,7 +1484,7 @@ const VisionNew = (() => {
     ], [...oldSkills, defend, [23,'やくそう','はやくそうを','heal'], [26,'ホイミ','はホイミを','heal'],
         [22,'うっとり','うっとりしている'], [28,'マヒ回復','しびれがきれた'], ...paralysis]);
     registerTextBattle('zilyadama_new_arugo', [2,1], [
-        [21,'みとれる',/はあに[み果見□]とれている/,false,{repeatAfterBlank:true}],
+        mesmerized,
         [73,'マホトラ','マホトラを'], [74,'スカラ','スカラを'],
         [75,'いなずま','いなずまを',true], [76,'バギ','バギを',true],
         [77,'バギ（暴走）','バギがぼうそうした',true,{replaces:76}]
@@ -1502,17 +1504,17 @@ const VisionNew = (() => {
         [83,'あやしいひかり','あやしいひかりを'], [84,'もうどく弾','もうどく弾',true],
         [85,'糸','糸をからみつけ'], [86,'かまいたち','かまいたちを',true]
     ], [...allyBoosts, [55,'特どくけしそう','特どくけしそうを'], [22,'行動不能','しめつけられてうごけない']]);
-    registerTextBattle('anonn_new_arugo', [1], [fireBreath, claws, [84,'おたけび','おたけびを']],
+    registerTextBattle('anonn_new_arugo', [1], [mesmerized, fireBreath, claws, [84,'おたけび','おたけびを']],
         [...allyBoosts, [22,'行動不能','こしをぬかしている']]);
-    registerTextBattle('silyarumana_new_arugo', [2], [
+    registerTextBattle('silyarumana_new_arugo', [2], [mesmerized,
         [83,'マジックバリア','マジックバリアを'], [84,'イオラ','イオラを',true],
         [85,'突風','突風を'], [86,'マヌーサ','マヌーサを']
     ], [...allyBoosts, [22,'行動不能','まだたちあがれない']]);
-    registerTextBattle('erusionn_new_arugo', [2], [enemyPsyche,
-        [80,'おうふくビンタ','おうふくビンタ','total'], [81,'ドルクマ','ドルクマを',true],
+    registerTextBattle('erusionn_new_arugo', [2], [mesmerized, enemyPsyche,
+        [80,'おうふくビンタ','おうふくビンタ','total',{allowSingle:true}], [81,'ドルクマ','ドルクマを',true],
         [82,'ヒャダルコ','ヒャダルコを',true]
     ], allyBoosts);
-    registerTextBattle('gadonnko_new_arugo', [1], [critical,
+    registerTextBattle('gadonnko_new_arugo', [1], [mesmerized, critical,
         [17,'やけつくいき','やけつくいき'], [83,'ハートブレイク','ハートブレイクを',true],
         [84,'地面をゆらす','はげしくゆさぶった',true], [85,'シールドアタック',/身がまえつつこう[げけ]き|シールドアタック/,true]
     ], [...allyBoosts, moreheal, fullheal, ...paralysis]);
