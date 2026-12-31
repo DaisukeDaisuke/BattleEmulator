@@ -987,7 +987,7 @@ const VisionNew = (() => {
             ...boosts, 1:number, 25:attack, 34:multi, 39:'t', 50:'h', 82:number, 83:number, 85:number, 162:number
         },
         goreonn_new_arugo: {
-            ...boosts, 1:number, 6:n=>`d${n}`, 25:attack, 32:'m', 34:multi, 37:'f',
+            ...boosts, 1:number, 6:n=>`d${n}`, 21:'', 25:attack, 32:'m', 34:multi, 37:'f',
             39:'t', 50:'h', 86:n=>`t${n}`
         }
     };
@@ -1108,7 +1108,8 @@ const VisionNew = (() => {
     // separate from the label: こうげきりょく and spell results are not actions.
     // Compression can add a dakuten to き. Anchor at the end so the
     // こうげきりょく result after すてみ never becomes an attack.
-    const enemyHit = [1, '通常攻撃', /の(?:こ[う□][げけ□]|□う[げけ])[きぎ][！!□１]?$/, true];
+    // てっこうまじんＡのこうげき can flicker to エうげき mid-message.
+    const enemyHit = [1, '通常攻撃', /の(?:こ[う□][げけ□]|[□エ]う[げけ])[きぎ][！!□１]?$/, true];
     const allyHit = [25, '通常攻撃', /^あの(?:こ[う□][げけ□]|□う[げけ])[きぎ][！!□１]?$/, true];
     const oldSkills = [[54,'ミラクルソード','ミラクルソード',true],
         [56,'アクロバットスター','アクロバットスターになった'],
@@ -1521,20 +1522,20 @@ const VisionNew = (() => {
     registerTextBattle('gureinaru_new_arugo', [1], [fireBreath, claws,
         [82,'ひかりのほのお','光のほのお',true], [162,'いなずま','いなずまを',true]
     ], allyBoosts);
-    registerTextBattle('goreonn_new_arugo', [1], [enemyPsyche, critical,
+    registerTextBattle('goreonn_new_arugo', [1], [mesmerized, enemyPsyche, critical,
         [86,'鉄球','をふりまわした',true]
     ], [...allyBoosts, fullheal, moreheal]);
 
     // Two escorts and two Gernick actions. The WASM input uses the three
     // enemy / ally / damage lists, including while a common move is pending.
-    registerTextBattle('gerunikku1_new_arugo', [4], [
-        [21,'みとれる',/はあに[み果見□]とれている/],
+    registerTextBattle('gerunikku1_new_arugo', [4], [mesmerized,
         [180,'かばう',/かばう|かばった|かばっている/], [181,'かぶと割り',/かぶと[割わ連]り/,true],
         [182,'もろば斬り',/もろば(?:斬|ぎ)り/,true], [173,'スクルト','スクルトを'],
         [183,'メラミ','メラミを',true], [184,'バギマ','バギマを',true],
         [185,'ぶきみなひかり',/ぶきみな(?:ひかり|閃光)/], [186,'メダパニ','メダパニを'],
         [194,'マホカンタ','マホカンタを']
-    ], [...lateAlly, [38,'大ぼうぎょ',/こうげきにそなえ身がまえている|大ぼうぎょ/], defend, [26,'ホイミ','ホイミを'],
+    ], [...lateAlly, ...paralysis, [190,'混乱・金縛り','かなしばりにあってうごけない'],
+        [38,'大ぼうぎょ',/こうげきにそなえ身がまえている|大ぼうぎょ/], defend, [26,'ホイミ','ホイミを'],
         [45,'一閃づき',/一閃づき|いっせんづき|あのねらいすました突き/], [69,'けものづき','けものづき'],
         [70,'きゅうしょづき','きゅうしょづき'], [71,'ザキ','ザキを'], [72,'ザラキ','ザラキを']
     ], true);
