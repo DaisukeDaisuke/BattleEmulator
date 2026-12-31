@@ -798,10 +798,10 @@ double BattleEmulator::FUN_021dbc04(int baseHp, double maxHp) {
     return hp / maxHp;
 }
 
-// 最大HPの k 割超で min(90, 2^(k-1))%。乱数から超えるべき割合を逆算する。
+// 最大HPの k 割以上で min(90, 2^(k-1))%。乱数から必要な割合を逆算する。
 constexpr auto chargeTenths = [] {
     std::array<uint8_t, 100> table{};
-    // 致死ダメージは判定前に除外するので、10割超は必ず失敗する。
+    // 致死ダメージは判定前に除外するので、10割以上は必ず失敗する。
     for (unsigned roll = 0; roll < table.size(); ++roll) {
         table[roll] = roll < 90 ? 1 + std::bit_width(roll) : 10;
     }
@@ -2031,10 +2031,6 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                     tmp = static_cast<double>(baseDamage);
                     tmp = processCombo(Id & 0xffff, tmp, NowState);
                     baseDamage = static_cast<int>(floor(tmp));
-
-                    if ((Id & 0xffff) == UPWARD_SLICE && !players[defender].inactive) {
-                        players[defender].inactive = true;
-                    }
                 }
 
                 if (players[defender].TensionLevel == 4) {
@@ -2048,8 +2044,12 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                 }
                 baseDamage = static_cast<int>(floor(tmp));
 
-
                 if (baseDamage != 0) {
+                    // 斬り上げ自体には防御が効く。行動不能で解除されるのは次の攻撃から。
+                    if ((Id & 0xffff) == UPWARD_SLICE) {
+                        players[defender].inactive = true;
+                        players[defender].defence = 1.0;
+                    }
                     (*position)++; //目を覚ました
                     (*position)++; //不明
                 } else {
@@ -2267,7 +2267,7 @@ void BattleEmulator::process7A8(int *position, int baseDamage, Player players[2]
     }
     const unsigned roll = lcg::getPercent<100>(position);
     const int maxHp = static_cast<int>(players[defender].maxHp);
-    if (baseDamage * 10 > maxHp * chargeTenths[roll]) {
+    if (baseDamage * 10 >= maxHp * chargeTenths[roll]) {
         players[defender].specialCharge = true;
         players[defender].specialChargeTurn = 8;
     }
