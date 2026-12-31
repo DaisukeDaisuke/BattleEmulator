@@ -805,12 +805,14 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
         if (changeAt >= 0 && changeAt < result->position)
             result->actions[changeAt] |= ACTION_EQUIPMENT_CHANGED | weapon;
 #endif
-        // 0x0215bd64 毒のダメージ処理
-        if (players[0].PoisonTurn != -1) {
-            players[0].PoisonTurn++;
-        }
-        if (players[0].PoisonEnable == true) {
-            Player::reduceHp(players[0], (players[0].maxHp) >> 4); // 16分の1
+        // 0x0215bd64 戦闘が続く場合だけターン末の毒を処理する。
+        if (Player::isPlayerAlive(players[0]) && Player::isPlayerAlive(players[1])) {
+            if (players[0].PoisonTurn != -1) {
+                players[0].PoisonTurn++;
+            }
+            if (players[0].PoisonEnable) {
+                Player::reduceHp(players[0], players[0].maxHp >> 4); // 16分の1
+            }
         }
 
         if (Player::isPlayerAlive(players[0]) && Player::isPlayerAlive(players[1])) {
@@ -1070,17 +1072,19 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                 }
             }
             percent_tmp = lcg::getPercent<100>(position);
-            if (percent_tmp < 25 && !kaihi) {
-                players[defender].sleeping = true;
-                players[defender].sleepingTurn = 2;
+            if (percent_tmp < 25) {
+                // 眠り判定が通れば、みかわし時もダメージ計算の乱数を消費する。
                 baseDamage = FUN_0207564c(position, players[attacker].atk, players[defender].def);
                 if (baseDamage == 0) {
                     baseDamage = lcg::getPercent<2>(position); // 0x021e81a0
                 }
 
-                if (baseDamage != 0) {
-                    //TODO 0ダメージのときの消費を調べる
-                    (*position)++; //0x021e54fc
+                if (!kaihi) {
+                    players[defender].sleeping = true;
+                    players[defender].sleepingTurn = 2;
+                    if (baseDamage != 0) {
+                        (*position)++; //0x021e54fc
+                    }
                 }
             }
             process7A8(position, 0, players, defender);
