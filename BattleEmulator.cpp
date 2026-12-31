@@ -412,62 +412,36 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                     counter2++;
                     //--------start_FUN_02158dfc-------
                     counter = ProcessEnemyRandomAction2A(position);
-                    auto flag = false;
-                    auto flag2 = false;
-                    auto flag3 = false;
+                    bool attackRejected = false;
                     do {
                         if (preAction != 0 && enemyAction[0] == enemyAction[1]) {
                             if (counter == SCEPTER_BALL) {
-                                if (flag) {
-                                    counter = MERA_ZOMA;
-                                }else {
-                                    counter = ATTACK_ENEMY;
-                                }
+                                counter = attackRejected ? MERA_ZOMA : ATTACK_ENEMY;
                             } else if (counter == MERA_ZOMA) {
                                 counter = SCEPTER_BALL;
                             } else if (counter == THIN_AIR) {
-                                if (flag3) {
-                                    counter = ATTACK_ENEMY_A6;
-                                }else {
-                                    counter = DISRUPTIVE_WAVE;
-                                }
-
+                                counter = DISRUPTIVE_WAVE;
                             }
                         }
                         if (counter == ATTACK_ENEMY && (players[1].defaultATK * 2) <= players[0].def) {
                             counter = SCEPTER_BALL;
-                            flag = true;
+                            attackRejected = true;
                             continue;
                         }
                         if (counter == ATTACK_ENEMY_A6 && (players[1].defaultATK * 2) <= players[0].def) {
                             counter = THIN_AIR;
                             continue;
                         }
-                        if (counter == MERA_ZOMA && (players[0].hasMagicMirror)) {
-                            if (flag) {
-                                if (flag2) {
-                                    counter = SCEPTER_BALL;
-                                    flag2 = true;
-                                }else {
-                                    counter = DISRUPTIVE_WAVE;
-                                }
-                            }else {
-                                if (flag3) {
-                                    counter = SCEPTER_BALL;
-                                }else{
-                                    counter = DISRUPTIVE_WAVE;
-                                }
-                            }
+                        if (counter == MERA_ZOMA && players[0].hasMagicMirror) {
+                            // ミラー時は光のタマに戻し、同一行動の制限を再判定する。
+                            // 光のタマが重複し通常攻撃も不可なら、波動へ進む。
+                            counter = attackRejected ? DISRUPTIVE_WAVE : SCEPTER_BALL;
                             continue;
                         }
                         const bool hasBUF = (players[0].hasMagicMirror || players[0].BuffLevel > 0 || players[0].AtkBuffLevel > 0 || players[0].InsulateLevel > 0 || players[0].TensionLevel > 0);
                         if (counter == DISRUPTIVE_WAVE && !hasBUF) {
-                            if (flag2) {
-                                counter = THIN_AIR;
-                            }else {
-                                counter = MERA_ZOMA;
-                            }
-                            flag3 = true;
+                            // 波動の対象がないときはミラーもないので、メラゾーマを使える。
+                            counter = MERA_ZOMA;
                             continue;
                         }
 
@@ -835,8 +809,14 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                 (*position)++;//回避
                 baseDamage = FUN_0207564c(position, players[attacker].atk, players[defender].def);
                 auto tmp2 = 34.0 * lcg::floatRand<-1, 1, 10>(position) + 34;
-                baseDamage = static_cast<int>(tmp2);
-                baseDamage = static_cast<int>(Equipments::applyDamageReduction(baseDamage, Attribute::Wind));
+                tmp = Equipments::applyDamageReduction(static_cast<int>(tmp2), Attribute::Wind);
+                if (players[defender].TensionLevel == 4) {
+                    tmp *= 0.5;
+                }
+                if (!players[defender].paralysis && !players[defender].sleeping && !players[defender].inactive) {
+                    tmp *= players[defender].defence;
+                }
+                baseDamage = static_cast<int>(tmp);
                 (*position)++;//0x02158ac4
                 (*position)++; //不明 0x021e54fc
                 process7A8(position, baseDamage, players, defender);
@@ -1400,7 +1380,8 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                 }
             }
             if (hasKaisinn) {
-                (*position) += 2;
+                // 連撃中に怒った場合も、会心後の怒り判定では継続ターンを再抽選しない。
+                (*position) += players[1].rage ? 1 : 2;
             }
             if (preHP[1] > 0) {
                 if (!players[attacker].specialCharge && lcg::getPercent<100>(position) < 1) {
