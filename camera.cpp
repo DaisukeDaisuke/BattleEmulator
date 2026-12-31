@@ -3,6 +3,7 @@
 //
 
 #include <cassert>
+#include <cmath>
 #include <array>
 #include <span>
 
@@ -253,6 +254,52 @@ inline void AssertCameraMapping(const int action) noexcept {
         sequence >>= 2;
     }
     return true;
+}
+
+// A paired close-up changes the battle transforms read by 021E1E50, not
+// the logical route nodes. Preserve the facing across the 0x4F mode-2 reset.
+struct CloseUpFacing {
+    int x{};
+    int z{};
+};
+
+[[nodiscard]] CloseUpFacing CaptureCloseUpFacing(
+    const std::uint16_t actorId, const std::uint16_t targetId,
+    const dq9::freecam::fast::TriggerDecision decision
+) noexcept {
+    using namespace dq9::freecam;
+    const auto& state = fast::ThreadContext();
+    const auto actorIndex = fast::FindPresentationActorIndex(actorId);
+    const auto targetIndex = fast::FindPresentationActorIndex(targetId);
+    if (actorIndex >= state.presentationActorCount || targetIndex >= state.presentationActorCount) return {};
+    const auto& actor = state.presentationActors[actorIndex];
+    const auto& target = state.presentationActors[targetIndex];
+    if (decision.callFreeCamera && !decision.param5) {
+        // The moving shot approaches the target from the end of the route.
+        const auto from = detail::PresentationNodeWorldPosition(actor.goalNode);
+        const auto to = detail::PresentationNodeWorldPosition(target.startNode);
+        if (from.valid && to.valid) return {to.x - from.x, to.z - from.z};
+    }
+    return {target.battleWorldX - actor.battleWorldX, target.battleWorldZ - actor.battleWorldZ};
+}
+
+void ApplyCloseUpFacing(const std::uint16_t actorId, const std::uint16_t targetId,
+                        const CloseUpFacing facing, const int action) noexcept {
+    using namespace dq9::freecam::fast;
+    const double length = std::hypot(facing.x, facing.z);
+    if (length == 0) return;
+    // Axial shots expose the radii directly: (0,-5018)/(0,-15462) for
+    // Thunder Thrust and (0,7066)/(0,15462) for Critical Attack.
+    const auto place = [&](const std::uint16_t id, const int radius) {
+        const auto index = FindPresentationActorIndex(id);
+        auto& participant = ThreadContext().presentationActors[index];
+        participant.battleWorldX = static_cast<std::int32_t>(static_cast<double>(facing.x) * radius / length);
+        participant.battleWorldZ = static_cast<std::int32_t>(static_cast<double>(facing.z) * radius / length);
+        ThreadContext().nearestNodeCache[index] = {};
+    };
+    const bool shortReach = action == BattleEmulator::CRITICAL_ATTACK || action == BattleEmulator::NIGHT_LICH_ESCORT_E7;
+    place(actorId, shortReach ? 7066 : 5018);
+    place(targetId, 15462);
 }
 
 } // namespace
@@ -662,6 +709,8 @@ void camera::Main(int *position, const int32_t *actions, const BattleActorRef *a
                 onFreeCameraMove(position, after, runtimeDecision.param5 ? 1 : 0, NowState,
                                  traceBoundaries);
             }
+            // Forced shots place the cast before 0216F62C checks the bounds.
+            if (runtimeDecision.param5) (void)ResetAllPresentationActorsForCameraPlacement();
             if (hasPresentationSetup && actionMetadata != nullptr) {
                 (void)ApplyMinedCameraPlacementBounds(
                     actionMetadata->dq9ActionId,
@@ -729,6 +778,18 @@ void camera::Main(int *position, const int32_t *actions, const BattleActorRef *a
                            std::cout << "TRACE rng lr=0x0216f0e4 max=8 consume=" << *position << '\n');
             (*position)++; // lr: 0x0216f0e4, max: 8
         }
+        // With no free-camera route E7 tracks along the original battle axis:
+        // both escorts give mirrored (±2843,6465) and (±6225,14152) positions.
+        const bool trackingOnlyE7 = after == BattleEmulator::NIGHT_LICH_ESCORT_E7
+            && hasRuntimeDecision && !runtimeDecision.callFreeCamera;
+        const bool pairedCloseUp = trackingOnlyE7 || (hasPresentationSetup
+            && (trackingCameraDecision.bactOpcode4fModeMask & 0x04) != 0
+            && (after == BattleEmulator::THUNDER_THRUST || after == BattleEmulator::CRITICAL_ATTACK
+                || after == BattleEmulator::NIGHT_LICH_BLADE_BREAKER));
+        CloseUpFacing facing{};
+        if (pairedCloseUp && !runtimeDecision.param5) {
+            facing = CaptureCloseUpFacing(runtimeActorId, runtimeTargetId, runtimeDecision);
+        }
         if (hasPresentationSetup && actionMetadata != nullptr) {
             (void)ApplyBactOpcode4fPostTrackingEffects(
                 trackingCameraDecision.bactOpcode4fModeMask
@@ -761,6 +822,13 @@ void camera::Main(int *position, const int32_t *actions, const BattleActorRef *a
                 i,
                 hasRuntimeDecision ? runtimeDecision : TriggerDecision{}
             );
+            if (pairedCloseUp) {
+                // The forced selector faces from the already-placed formation.
+                if (runtimeDecision.param5) {
+                    facing = CaptureCloseUpFacing(runtimeActorId, runtimeTargetId, runtimeDecision);
+                }
+                ApplyCloseUpFacing(runtimeActorId, runtimeTargetId, facing, after);
+            }
             // DQ9 929 is presentation type 0, but seed-0x13 live-ROM tracing
             // proves that the independent battle-HUD renderer executes while
             // it is active:

@@ -898,11 +898,11 @@ inline void InvalidateRosterField4Compatibility() noexcept {
     const std::uint16_t dq9ActionId,
     const std::uint8_t presentationType
 ) noexcept {
-    if (dq9ActionId == UINT16_C(1)) {
-        // Natural naitoritti captures prove ordinary attacks do not replace
-        // the stale row+4 image in this path. In turn 2 it remains TTTT across
-        // all three enemy attacks even though DQ9 1 shares presentation type 1
-        // with DQ9 71, whose observed post-action image is TTTF.
+    if (dq9ActionId == 1 || dq9ActionId == 73 || dq9ActionId == 150
+        || dq9ActionId == 244 || dq9ActionId == 269) {
+        // These presentations retain the roster scratch, not the generic
+        // type-1 TTTF pattern. For example, after Blade Breaker the following
+        // attack moves C2 from 34 to 16 (forced fallback), not the hero's ring.
         return ThreadContext().rosterField4CompatibilityValid;
     }
     if (dq9ActionId == UINT16_C(24)) {
@@ -1690,7 +1690,10 @@ inline constexpr std::int32_t kCameraActorWorldBound = INT32_C(0x6000);
                 // 02049B10 copies the presentation transform to the battle
                 // actor only when the pre-call presentation flags contain
                 // either bit 0x01 or 0x20.
-                if ((participant.presentationFlags & UINT32_C(0x21)) != 0) {
+                // As on later ordinary attacks, the target is already at the
+                // presentation position when the following selector runs.
+                if ((participant.presentationFlags & UINT32_C(0x21)) != 0
+                    || (isCurrentTarget && state.previousAction.dq9ActionId == 1)) {
                     participant.battleWorldKnown = true;
                     participant.battleWorldX = position.x;
                     participant.battleWorldZ = position.z;
@@ -1774,7 +1777,12 @@ inline constexpr std::int32_t kCameraActorWorldBound = INT32_C(0x6000);
             if (!position.valid) return false;
             // 02049C4C starts movement only when the next route-node world
             // differs from the presentation object's current world.
-            if (participant.worldX == position.x && participant.worldZ == position.z) continue;
+            if (participant.worldX == position.x && participant.worldZ == position.z) {
+                // Action 0 can leave start=goal while the transform is already
+                // at aux. Finishing the return to aux still advances start.
+                if (ordinaryAttackCompletesNonActorRoutes) participant.startNode = node;
+                continue;
+            }
             participant.startNode = node;
             participant.goalNode = node;
             participant.worldX = position.x;
