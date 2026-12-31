@@ -2,6 +2,7 @@
 // Created by Owner on 2024/02/05.
 //
 
+#include <bit>
 #include <cstdint>
 #include <vector>
 #include <iostream>
@@ -23,21 +24,18 @@ thread_local int preHP[3] = {0, 0, 0};
 constexpr double mitoreP = -0.0150;//見惚れ率
 constexpr double kaisinnP = 200;//会心率
 constexpr double ShieldGuardP = 0.5;//シールドガード率
-constexpr int baseHP = 65;//ベースのhp
 #endif
 
 #if defined(reo_lv7)
 constexpr double mitoreP = -0.0150;//見惚れ率
 constexpr double kaisinnP = 200;//会心率
 constexpr double ShieldGuardP = -0.1;//絶対に盾guardなし、シールドガード率
-constexpr int baseHP = 51;//ベースのhp
 #endif
 
 #if defined(reo_lv6)
 constexpr double mitoreP = -0.0150;//見惚れ率
 constexpr double kaisinnP = 200;//会心率
 constexpr double ShieldGuardP = -0.1;//絶対に盾guardなし、シールドガード率
-constexpr int baseHP = 46;//ベースのhp
 #endif
 
 constexpr double DragonSlashKaisinnP = kaisinnP / 2;
@@ -661,43 +659,18 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
         return false;
     }
 }
-// //コンパイラが毎回コピーするコードを生成するからグローバルスコープに追い出しとく
-const int proportionTable2[9] = {90, 90, 64, 32, 16, 8, 4, 2, 1}; //最後の項目を調べるのは手動　P:\lua\isilyudaru\hissatuteki.lua
-// const int proportionTable3[9] = {93, 83, 73, 62, 52, 42, 31, 21, 11}; //6ダメージ以下で0% 309 new: 112 103
-// // double proportionTable1[9] = {0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 3.0, 0.2, 0.1};// 21/70が2.99999...になるから最初から20/70より大きい2.89にしちゃう
-const double Enemy_TensionTable[4] = {1.3, 2.0, 3.0, 4.5}; //一部の敵は特殊テンションテーブルを倍率として使う
 
-
-constexpr std::array<int, 9> makeProportionTable3() {
-    std::array<int, 9> table{};
-    // iを9から1までループし、対応する値を生成する
-    for (int i = 9; i >= 1; --i) {
-        double multiplier = static_cast<double>(i) / 10.0;
-        // base * multiplier の結果は正の数なので、static_cast<int>でfloor相当の効果が得られる
-        int value = static_cast<int>(baseHP * multiplier);
-        table[9 - i] = value + 1;
+// 最大HPの k 割超で min(90, 2^(k-1))%。乱数から超えるべき割合を逆算する。
+constexpr auto chargeTenths = [] {
+    std::array<uint8_t, 100> table{};
+    // 致死ダメージは判定前に除外するので、10割超は必ず失敗する。
+    for (unsigned roll = 0; roll < table.size(); ++roll) {
+        table[roll] = roll < 90 ? 1 + std::bit_width(roll) : 10;
     }
     return table;
-}
+}();
 
-constexpr auto proportionTable3 = makeProportionTable3();
-
-
-/*
-<?php
-$base = 103;
-$results = [];
-
-for ($i = 9; $i >= 1; $i--) {
-    $multiplier = $i / 10;
-    $result = floor($base * $multiplier) + 1;
-    $results[] = $result;
-}
-
-echo implode(", ", $results);
-?>
-*/
-
+const double Enemy_TensionTable[4] = {1.3, 2.0, 3.0, 4.5}; //一部の敵は特殊テンションテーブルを倍率として使う
 
 int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, int attacker, int defender,
                                   uint64_t *NowState) {
@@ -1414,15 +1387,11 @@ void BattleEmulator::process7A8(int *position, int baseDamage, Player players[2]
         (*position)++;
         return;
     }
-    auto percent_tmp = lcg::getPercent<100>(position);
-    for (int i = 0; i < 9; ++i) {
-        if (baseDamage >= proportionTable3[i]) {
-            if (percent_tmp < proportionTable2[i]) {
-                players[defender].specialCharge = true;
-                players[defender].specialChargeTurn = 6;
-            }
-            break;
-        }
+    const unsigned roll = lcg::getPercent<100>(position);
+    const int maxHp = static_cast<int>(players[defender].maxHp);
+    if (baseDamage * 10 > maxHp * chargeTenths[roll]) {
+        players[defender].specialCharge = true;
+        players[defender].specialChargeTurn = 6;
     }
 }
 
