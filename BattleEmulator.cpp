@@ -2,6 +2,8 @@
 // Created by Owner on 2024/02/05.
 //
 
+#include <array>
+#include <bit>
 #include <cstdint>
 #include <iostream>
 #include <cmath>
@@ -796,8 +798,16 @@ double BattleEmulator::FUN_021dbc04(int baseHp, double maxHp) {
     return hp / maxHp;
 }
 
-//コンパイラが毎回コピーするコードを生成するからグローバルスコープに追い出しとく
-const int proportionTable2[9] = {90, 90, 64, 32, 16, 8, 4, 2, 1}; //最後の項目を調べるのは手動　P:\lua\isilyudaru\hissatuteki.lua
+// 最大HPの k 割超で min(90, 2^(k-1))%。乱数から超えるべき割合を逆算する。
+constexpr auto chargeTenths = [] {
+    std::array<uint8_t, 100> table{};
+    // 致死ダメージは判定前に除外するので、10割超は必ず失敗する。
+    for (unsigned roll = 0; roll < table.size(); ++roll) {
+        table[roll] = roll < 90 ? 1 + std::bit_width(roll) : 10;
+    }
+    return table;
+}();
+
 constexpr double Enemy_TensionTable[4] = {1.3, 2.0, 3.0, 4.5}; //一部の敵は特殊テンションテーブルを倍率として使う
 
 
@@ -2255,17 +2265,11 @@ void BattleEmulator::process7A8(int *position, int baseDamage, Player players[2]
         (*position)++;
         return;
     }
-    auto percent_tmp = lcg::getPercent<100>(position);
-    // 必殺チャージ判定は被ダメージが最大HPの何割を超えたかで決まる（最大HP301なら211で7割超）。
+    const unsigned roll = lcg::getPercent<100>(position);
     const int maxHp = static_cast<int>(players[defender].maxHp);
-    for (int i = 0; i < 9; ++i) {
-        if (baseDamage * 10 > maxHp * (9 - i)) {
-            if (percent_tmp < proportionTable2[i]) {
-                players[defender].specialCharge = true;
-                players[defender].specialChargeTurn = 8;
-            }
-            break;
-        }
+    if (baseDamage * 10 > maxHp * chargeTenths[roll]) {
+        players[defender].specialCharge = true;
+        players[defender].specialChargeTurn = 8;
     }
 }
 
