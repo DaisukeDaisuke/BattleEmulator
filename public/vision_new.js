@@ -1425,11 +1425,13 @@ const VisionNew = (() => {
         }
     });
 
-    // Native pair profile. Never send the A/B IDs to the single-enemy WASM.
-    registerTextBattle('gaikotu_pair', [2], [
-        [181,'かぶと割り',/かぶと[割わ連]り/,true]
-    ], [[59,'ドラゴン斬り','ドラゴン斬り',true], defend,
-        [26,'ホイミ','はホイミを','heal'], [23,'やくそう','はやくそうを','heal']], true);
+    // Native profiles. Never send the A/B IDs to the single-enemy WASM.
+    for (const [branch,count] of [['gaikotu_solo',1],['gaikotu_pair',2]]) {
+        registerTextBattle(branch, [count], [
+            [181,'かぶと割り',/かぶと[割わ連]り/,true]
+        ], [[59,'ドラゴン斬り','ドラゴン斬り',true], defend,
+            [26,'ホイミ','はホイミを','heal'], [23,'やくそう','はやくそうを','heal']], true);
+    }
     const skeletons = getBoss({branch:'gaikotu_pair'});
     skeletons.groupBattle = true;
     skeletons.phrases.push('がいこつＡ','がいこつＢ','かぶと割り');
