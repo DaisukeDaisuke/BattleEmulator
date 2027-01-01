@@ -472,7 +472,7 @@ void camera::Main(int *position, const int32_t *actions, const BattleActorRef *a
                   const std::uint8_t *slot1ChildCounts,
                   const std::uint16_t *slot1LastChildActionIds,
                   const int actionCount, uint64_t *NowState, bool preemptive1, bool bakuti,
-                  const bool traceBoundaries) {
+                  const bool traceBoundaries, const bool trackingOnlyOpener) {
     (void)preemptive1;
     gUnresolvedCamera = false;
 
@@ -773,7 +773,11 @@ void camera::Main(int *position, const int32_t *actions, const BattleActorRef *a
         };
 #endif
 
-        if (hasRuntimeDecision) {
+        // In a pair, an opening Helm Splitter can enter tracking directly.
+        // This alternative suppresses only the free-camera call, not tracking.
+        if (trackingOnlyOpener && i==0 && after==BattleEmulator::HELM_SPLITTER) {
+            runtimeDecision.callFreeCamera=false;
+        } else if (hasRuntimeDecision) {
             if (runtimeDecision.callFreeCamera) {
                 onFreeCameraMove(position, after, runtimeDecision.param5 ? 1 : 0,
                                  NowState, traceBoundaries);

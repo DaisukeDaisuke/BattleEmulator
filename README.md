@@ -1,4 +1,12 @@
-# がいこつ単体戦 — gaikotu_new_arugo
+# がいこつ戦 — gaikotu_new_arugo
+
+## v6 自動デバッグ君向けネイティブアダプター
+
+`Pair.cpp` は単体・2体のOCR履歴照合用。従来の単体版CLIとWASMは従来通り。`camera/build_freecam_fast_generated.mjs` をNodeで実行後、`Pair.cpp camera.cpp` をC++20・`-ffp-contract=off` でビルドする（`BattleEmulator.cpp` は取り込み済み）。`-DPAIR_LEVEL=6 -DPAIR_CAP=0 -DPAIR_PRE=0` でレベル、皮のぼうし、先制を指定し、単体は `-DPAIR_SINGLE` を追加。
+
+`caller lo hi budgetMs input command...` は半開区間で照合。`input` は `敵列-味方列-行動ID 表示値 .../次のメニュー...`。Bの行動IDには1000を加算し、回復は上限適用後。候補の敵HPは各34～42。特定後の指示は勝利探索でなくA優先の通常攻撃。`-DERU_REPLAY -DPAIR_HP_A=36 -DPAIR_HP_B=36`（単体時Bは0）で診断専用の `replay seed command[:endC]...` を生成。`endC` は16進、カメラ候補の選別にのみ使用する。
+
+## 従来の単体版
 
 DQ9 JPN、旅芸人Lv6／Lv7、敵ID `0x55`。履歴を引き継がない独立ブランチ。`metaru_new_arugo` のカメラ・C乱数・Worker API、`slime_new_arugo` の物理ダメージ、`gerunikku1_new_arugo` と `naitoritti_new_arugo` の状態変化処理を参考にした。ROM、DST、テスト、ビルド生成物は含まない。
 

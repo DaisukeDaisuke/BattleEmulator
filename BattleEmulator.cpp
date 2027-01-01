@@ -41,10 +41,10 @@ struct Draws {
     }
 };
 
-BE::Action enemyChoice(const BE::State& s, Draws rng) {
+BE::Action enemyChoice(const BE::State& s, Draws rng, bool helmReserved = false) {
     // At these levels the flee slots fall back to attack. Only the last
     // 43/256 selects 0x6d, which ignores formation at selection time.
-    const bool helm = rng.roll<256>(0x0208aca8) >= 213 && s.defenceDown < 2;
+    const bool helm = rng.roll<256>(0x0208aca8) >= 213 && s.defenceDown < 2 && !helmReserved;
     if (!s.rage) rng.skip(0x02156874);
     if (!helm) rng.targeting();
     rng.skip(0x02160d64);
@@ -66,7 +66,8 @@ void hurtEnemy(BE::State& s, int damage, Draws rng) {
     if (half || quarter) rng.rage(s,half && !quarter);
 }
 
-void act(BE::State& s, BE::Event& event, bool enemy, bool defend, Draws rng) {
+void act(BE::State& s, BE::Event& event, bool enemy, bool defend, Draws rng,
+         BE::State* partner = nullptr, bool combo = false) {
     const auto a = event.action;
     const auto& hero = s.hero();
     const int attack = s.off ? hero.bareAttack : hero.attack;
@@ -91,6 +92,7 @@ void act(BE::State& s, BE::Event& event, bool enemy, bool defend, Draws rng) {
         if (event.evaded) damage = 0;
         else if (!damage) damage = rng.roll<2>(0x021e81a0);
         else if (enemy && defend) damage /= 2;
+        if (combo) damage = damage * 6 / 5;
         event.damage = damage;
         if (damage) {
             if (a == BE::HELM_SPLITTER) {
@@ -120,11 +122,17 @@ void act(BE::State& s, BE::Event& event, bool enemy, bool defend, Draws rng) {
         event.damage = int(amount);
         s.hp = std::min(hero.hp,s.hp + event.damage);
         rng.skip(0x021e54fc);
-        if (a == BE::HEAL) rng.rage(s);
+        if (a == BE::HEAL) {
+            rng.rage(s);
+            if (partner) rng.rage(*partner);
+        }
     }
-    if (event.critical && s.enemyHp) rng.rage(s);
+    if (event.critical) {
+        if (s.enemyHp) rng.rage(s);
+        if (partner) rng.rage(*partner);
+    }
     if (enemy && s.rage) --s.rage;
-    if (s.finished()) return;
+    if (!s.hp || (!s.enemyHp && !partner)) return;
     rng.skip(0x02159d40);
     // Like Gerunikku, tick the recipient's own actions, not whole turns.
     if (!enemy && s.defenceDown && --s.defenceTurns <= 0) {
