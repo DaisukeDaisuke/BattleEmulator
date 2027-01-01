@@ -15,6 +15,9 @@ struct Input {
     std::span<const int> damageLog{}; // chronological frontend stream; caller-owned
     bool lastObserved = false;
     bool unplayed = false; // terminal enemy hit before the player's command
+    int recovery = -1; // hN / herbN; bare tokens omit the amount check
+    bool logRecovery = false; // tagged HUD values; legacy streams contain only hits
+    static constexpr int unknownRecovery = 0xffff;
     bool matches(const BE::Turn& turn, BE::State& state) const;
 };
 using Path = std::vector<Input>;

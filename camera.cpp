@@ -468,11 +468,26 @@ bool camera::ResolveExternalChoice(const int actionIndex, const int actorSlot, b
     return true;
 }
 
+void camera::DrawPlan::replay(int& position, uint64_t& flags) const {
+    for (int i = 0; i < count; ++i) {
+        position += moves[i].skip;
+        onFreeCameraMove(&position, -1, moves[i].param5, &flags, false);
+    }
+    position += trailing;
+}
+
 void camera::Main(int *position, const int32_t *actions, const BattleActorRef *actors, const BattleActorRef *targets,
                   const std::uint8_t *slot1ChildCounts,
                   const std::uint16_t *slot1LastChildActionIds,
                   const int actionCount, uint64_t *NowState, bool preemptive1, bool bakuti,
-                  const bool traceBoundaries, const bool trackingOnlyOpener) {
+                  const bool traceBoundaries, const bool trackingOnlyOpener, DrawPlan* plan) {
+    int recordedAt = *position;
+    if (plan) plan->count = plan->trailing = 0;
+    auto freeMove = [&](int action, bool param5) {
+        if (plan) plan->moves[plan->count++] = {*position - recordedAt, param5};
+        onFreeCameraMove(position, action, param5, NowState, traceBoundaries);
+        recordedAt = *position;
+    };
     (void)preemptive1;
     gUnresolvedCamera = false;
 
@@ -538,11 +553,7 @@ void camera::Main(int *position, const int32_t *actions, const BattleActorRef *a
                                  << " param5=" << cleanupDecision.param5 << '\n');
 
         if (cleanupDecision.callFreeCamera) {
-            onFreeCameraMove(position,
-                             -1,
-                             cleanupDecision.param5 ? 1 : 0,
-                             NowState,
-                             traceBoundaries);
+            freeMove(-1, cleanupDecision.param5);
         }
         constexpr std::uint8_t cleanupTrackingRngCount =
             metadata::TrackingCameraOneRngCount(metadata::kSlot1CleanupPresentationActionId);
@@ -779,12 +790,11 @@ void camera::Main(int *position, const int32_t *actions, const BattleActorRef *a
             runtimeDecision.callFreeCamera=false;
         } else if (hasRuntimeDecision) {
             if (runtimeDecision.callFreeCamera) {
-                onFreeCameraMove(position, after, runtimeDecision.param5 ? 1 : 0,
-                                 NowState, traceBoundaries);
+                freeMove(after, runtimeDecision.param5);
             }
         } else if (rule != CameraRule::none) {
             AssertCameraMapping(after);
-            onFreeCameraMove(position, after, preemptive ? 1 : 0, NowState, traceBoundaries);
+            freeMove(after, preemptive);
         }
         if (hasPresentationSetup && actionMetadata != nullptr) {
             (void)ApplyMinedCameraPlacementBounds(
@@ -834,6 +844,8 @@ void camera::Main(int *position, const int32_t *actions, const BattleActorRef *a
         finalizeDebugEvent();
 #endif
     }
+
+    if (plan) plan->trailing = *position - recordedAt;
 
     // Turn-end global formation recenter. Live ROM call-stack evidence places
     // overlay26:021D9434 here in the battle turn-end state machine, after the

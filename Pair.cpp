@@ -56,7 +56,7 @@ struct Action {
     int actor, target;
     BE::Event event;
     int id() const { return event.action+(actor==2?1000:0); }
-    int amount() const { return event.damage; }
+    int amount() const { return event.action==BE::HEAL || event.action==BE::HERB ? event.recovered : event.damage; }
 };
 struct Turn {
     Action actions[3]{};
@@ -96,9 +96,7 @@ Turn prepare(Duo& d, BE::Action command) {
         a.actor=id; a.target=attack?(d.onlyB?2:1):0; a.event.action=action;
         const bool reserve=id==2 && !d.onlyB;
         if (reserve) std::swap(s.rage,d.b.rage);
-        const int before=s.hp;
         act(s,a.event,id!=0,command==BE::DEFENCE,rng,(single || d.onlyB)?nullptr:&d.b,chain && action==BE::ATTACK_ENEMY);
-        if (action==BE::HEAL || action==BE::HERB) a.event.damage=s.hp-before; // green HUD number
         if (reserve) std::swap(s.rage,d.b.rage);
         chain=action==BE::ATTACK_ENEMY && a.event.damage>0;
         if (attack) t.lower=s.minMaxHp;

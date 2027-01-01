@@ -120,7 +120,9 @@ void act(BE::State& s, BE::Event& event, bool enemy, bool defend, Draws rng,
             amount = 35.f + rng.range<-5,5>(0x021e8808);
         }
         event.damage = int(amount);
-        s.hp = std::min(hero.hp,s.hp + event.damage);
+        event.recovered = std::min(hero.hp - s.hp,event.damage);
+        s.hp += event.recovered;
+        event.fullHeal = s.hp == hero.hp;
         rng.skip(0x021e54fc);
         if (a == BE::HEAL) {
             rng.rage(s);
@@ -203,7 +205,8 @@ BattleEmulator::CameraState BattleEmulator::initialCamera() {
     return {camera::CaptureRuntimeState(),0};
 }
 
-void BattleEmulator::present(State& s, CameraState& c, const Turn& turn, bool trace, int choice) {
+void BattleEmulator::present(State& s, CameraState& c, const Turn& turn, bool trace, int choice,
+                             camera::DrawPlan* plan) {
     camera::SetBranchChoice(choice < 0 ? -1 : choice / 2, (choice & 1) != 0);
     int32_t actions[2];
     uint8_t children[2]{};
@@ -224,11 +227,14 @@ void BattleEmulator::present(State& s, CameraState& c, const Turn& turn, bool tr
         targets[count] = self ? actors[count] : enemy ? player : skeleton;
         ++count;
     }
-    if (!count) return;
+    if (!count) {
+        if (plan) plan->count = plan->trailing = 0;
+        return;
+    }
     static_assert(ResolvePlayerProfile(2,0) != kInvalidMembershipProfile);
     c.runtime.presentationMembershipProfiles[0] = s.off ? ResolvePlayerProfile(2,0) : ResolvePlayerProfile(2,1);
     camera::BindRuntimeState(&c.runtime);
-    camera::Main(&s.position, actions, actors, targets, children, childIds, count, &c.flags, false, false, trace);
+    camera::Main(&s.position, actions, actors, targets, children, childIds, count, &c.flags, false, false, trace, false, plan);
     camera::UnbindRuntimeState();
     if (camera::BranchPending()) throw std::runtime_error("unresolved camera branch");
 }

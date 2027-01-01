@@ -17,7 +17,11 @@ public:
     static constexpr int minHP = 34, maxHP = 42;
     struct Event {
         Action action = NONE;
-        int damage = 0;
+        int damage = 0; // raw roll, including healing before the HP cap
+        int recovered = 0; // actual green HUD value
+        bool fullHeal = false;
+        // As in Reokonn, rolls reaching the HP cap are indistinguishable.
+        bool matchesRecovery(int value) const { return fullHeal ? value >= recovered : value == recovered; }
         bool critical = false, evaded = false, defenceRecovered = false;
         bool operator==(const Event&) const = default;
     };
@@ -59,6 +63,6 @@ public:
     static CameraState initialCamera();
     static Turn prepare(State& state, Action command, bool trace = false, bool off = false);
     static void present(State& state, CameraState& cameraState, const Turn& turn, bool trace = false,
-                        int choice = -1);
+                        int choice = -1, camera::DrawPlan* plan = nullptr);
     static std::string_view name(Action action);
 };

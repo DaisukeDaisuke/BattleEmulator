@@ -27,12 +27,20 @@ int decimal(std::string_view s) {
     if (ec != std::errc{} || p != end || v < 0) throw std::invalid_argument("expected a non-negative integer");
     return v;
 }
-std::vector<int> fields(std::string_view s) {
+std::vector<int> fields(std::string_view s, const damage_source::Sources* sources = nullptr) {
     std::string line(s);
     std::replace(line.begin(),line.end(),',',' ');
     std::istringstream stream(line);
     std::vector<int> items;
-    for (std::string word; stream >> word;) items.push_back(decimal(word));
+    for (std::string word; stream >> word;) {
+        const auto index = items.size();
+        const int id = sources && index < size_t(sources->count) ? sources->ids[index] : 0;
+        if (id == BE::HEAL || id == BE::HERB) {
+            const int amount = word == "?" ? Input::unknownRecovery : decimal(word);
+            if (word != "?" && amount > BE::lv7.hp) throw std::invalid_argument("invalid displayed recovery");
+            items.push_back(amount);
+        } else items.push_back(decimal(word));
+    }
     return items;
 }
 
@@ -66,7 +74,9 @@ void grouped(std::string text, BE::Setup& setup) {
         throw std::invalid_argument("input format: enemyActions-heroActions-damages[-sources]");
     auto enemies = fields(s.substr(0,a));
     auto hero = fields(s.substr(a+1,b-a-1));
-    damages = fields(s.substr(b+1));
+    damages = fields(s.substr(b+1),&sources);
+    const bool logRecovery = std::any_of(sources.ids,sources.ids+sources.count,
+        [](int id){ return id == BE::HEAL || id == BE::HERB; });
     if (!enemies.empty() && enemies.front()==0) setup.preemptive = true;
     else if (setup.preemptive) enemies.insert(enemies.begin(),0);
     const bool pending = enemies.size()==hero.size()+1;
@@ -96,13 +106,19 @@ void grouped(std::string text, BE::Setup& setup) {
                 throw std::invalid_argument("unsupported enemy action");
         }
         in.damageLog = damages;
+        in.logRecovery = logRecovery;
         in.lastObserved = i+1 == hero.size();
         prefix.push_back(in);
     }
 }
 
 void chronological(std::string_view s, const BE::Setup& setup) {
-    std::istringstream stream{std::string(s)};
+    // buildEarlyInput appends sources for hits only. hN / herbN carry their own amounts.
+    damage_source::Sources sources;
+    const auto sep = s.find('-');
+    if (sep != s.npos && !sources.parse(s.substr(sep+1))) throw std::invalid_argument("invalid damage sources");
+    int source = 0;
+    std::istringstream stream{std::string(s.substr(0,sep))};
     Input in{BE::NONE};
     bool single = setup.preemptive;
     for (std::string word; stream >> word;) {
@@ -125,8 +141,15 @@ void chronological(std::string_view s, const BE::Setup& setup) {
             else if (tag == "h") in.command = BE::HEAL;
             else if (tag == "herb" || tag == "y") in.command = BE::HERB;
             else throw std::invalid_argument("unknown action token");
-            in.dealt = value;
+            if (in.command == BE::HEAL || in.command == BE::HERB) in.recovery = value;
+            else in.dealt = value;
             in.first = in.enemy < 0;
+        }
+        const bool enemy = tag.empty() || tag == "k";
+        if (sources.count && (enemy || in.command == BE::ATTACK_ALLY || in.command == BE::DRAGON_SLASH)) {
+            const int id = enemy ? in.enemy : in.command;
+            if (source >= sources.count || !damage_source::matches(sources.ids[source++] << 16,0,id,enemy))
+                throw std::invalid_argument("damage source mismatch");
         }
         if (in.command != BE::NONE && (single || in.enemy >= 0)) {
             prefix.push_back(in);
@@ -134,6 +157,7 @@ void chronological(std::string_view s, const BE::Setup& setup) {
             in = Input{BE::NONE};
         }
     }
+    if (source != sources.count) throw std::invalid_argument("extra damage sources");
     if (in.command != BE::NONE || in.enemy >= 0) prefix.push_back(in);
     if (prefix.empty()) throw std::invalid_argument("expected action");
 }
@@ -149,7 +173,9 @@ EMSCRIPTEN_KEEPALIVE int wasm_prepare_input(const char* text) {
         if (!text) throw std::invalid_argument("missing input");
         std::string_view s(text);
         auto setup = options(s);
-        if (s.find('-') == s.npos) chronological(s,setup);
+        const auto sep = s.find('-');
+        if (sep == s.npos || s.substr(0,sep).find_first_not_of("0123456789, \t\r\n") != s.npos)
+            chronological(s,setup);
         else grouped(std::string(s),setup);
         initialState = setup.state();
         return 1;

@@ -113,13 +113,21 @@ public:
     static void RestoreRuntimeState(const RuntimeSnapshot& state) noexcept;
     static void BindRuntimeState(RuntimeSnapshot* state) noexcept;
     static void UnbindRuntimeState() noexcept;
+    // One free-camera selector per action and at most one per cleanup.
+    // Geometry is seed-independent; selector retries and flags are not.
+    struct DrawPlan {
+        struct Move { int skip; bool param5; };
+        std::array<Move, 2 * dq9::freecam::detail::kMaxPresentationActions> moves;
+        int count = 0, trailing = 0;
+        void replay(int& position, uint64_t& flags) const;
+    };
     static void Main(int *position, const int32_t *actions,
                      const dq9::freecam::fast::BattleActorRef *actors,
                      const dq9::freecam::fast::BattleActorRef *targets,
                      const std::uint8_t *slot1ChildCounts,
                      const std::uint16_t *slot1LastChildActionIds,
                      int actionCount, uint64_t *NowState, bool preemptive, bool bakuti,
-                     bool traceBoundaries = false, bool trackingOnlyOpener = false);
+                     bool traceBoundaries = false, bool trackingOnlyOpener = false, DrawPlan* plan = nullptr);
 
 #if defined(gerunikku)
     static void SetDebugCapture(bool enabled) noexcept;

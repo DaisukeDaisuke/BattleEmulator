@@ -13,11 +13,16 @@ namespace gaikotu {
 bool Input::matches(const BE::Turn& t, BE::State& s) const {
     if ((enemy >= 0 && enemy != t.enemy.action) || (taken >= 0 && taken != t.enemy.damage)
         || (dealt >= 0 && dealt != t.player.damage) || (first >= 0 && first != t.playerFirst)
+        || (recovery >= 0 && !t.player.matchesRecovery(recovery))
         || (unplayed && t.player.action != BE::NONE)) return false;
     for (int i = 0; i < 2 && s.observedDamage < int(damageLog.size()); ++i) {
         const bool foe = (i == 0) != t.playerFirst;
         const auto& e = foe ? t.enemy : t.player;
-        if (e.action == BE::ATTACK_ENEMY || e.action == BE::HELM_SPLITTER ||
+        if (logRecovery && (e.action == BE::HEAL || e.action == BE::HERB)) {
+            const int observed = damageLog[s.observedDamage++];
+            if ((observed >> 16) != e.action ||
+                ((observed & 0xffff) != unknownRecovery && !e.matchesRecovery(observed & 0xffff))) return false;
+        } else if (e.action == BE::ATTACK_ENEMY || e.action == BE::HELM_SPLITTER ||
             e.action == BE::ATTACK_ALLY || e.action == BE::DRAGON_SLASH) {
             if (!damage_source::matches(damageLog[s.observedDamage++],e.damage,e.action,foe)) return false;
         }
@@ -68,28 +73,75 @@ bool cameras(const Node& parent, const BE::State& s, const BE::Turn& t, const In
     return false;
 }
 
-bool match(const Node& node, std::span<const Input> observations, uint64_t& turns) {
+// A path fixes the parent geometry, command, equipment and camera policy. Only
+// the actions actually executed, order, cleanup and branch can vary at this step.
+// Never reuse the first seed's cursor or camera counter for a different seed.
+struct CameraEdge {
+    BE::Action player, enemy;
+    bool first, cleanup;
+    int choice;
+    camera::DrawPlan draws{};
+    BE::CameraState after;
+    uint32_t covered;
+    std::vector<CameraEdge> next;
+};
+struct Scan {
+    uint64_t turns = 0;
+    std::vector<CameraEdge> root;
+    int room = 128; // bound retained geometry even for unconstrained native scans
+
+    bool match(const BE::State& before, const BE::CameraState& parent, uint64_t flags,
+               std::span<const Input> observations, std::vector<CameraEdge>& edges);
+};
+
+bool Scan::match(const BE::State& before, const BE::CameraState& parent, uint64_t flags,
+                 std::span<const Input> observations, std::vector<CameraEdge>& edges) {
     const auto& in = observations.front();
     ++turns;
     if (in.command == BE::NONE) {
         // A final enemy announcement can precede the hero's command in OCR.
         // Defence is the only command that can change this incoming hit.
         for (const auto a : {BE::ATTACK_ALLY,BE::DEFENCE}) {
-            auto s = node.battle;
+            auto s = before;
             if (!s.selectable(a)) continue;
             const auto t = BE::prepare(s,a);
             if (!t.playerFirst && in.matches(t,s)) return true;
         }
         return false;
     }
-    return prepareBands(node.battle,in,false,[&](const auto& s, const auto& t) {
+    return prepareBands(before,in,false,[&](const auto& s, const auto& t) {
         if ((t.player.action == BE::NONE) != in.unplayed) return false;
         // No camera state is needed for a rejected or final observation.
         if (observations.size() == 1) return true;
         if (s.finished()) return false;
-        return cameras(node,s,t,in,nullptr,false,[&](const Node& child) {
-            return match(child,observations.subspan(1),turns);
-        });
+        uint32_t covered = 0;
+        for (int id = 0; id < 2 * parent.runtime.presentationActorCount; ++id) {
+            if ((in.choice >= 0 && id != in.choice) || (covered & (1u << id))) continue;
+            auto child = s;
+            auto counter = flags;
+            auto it = std::find_if(edges.begin(),edges.end(),[&](const CameraEdge& e) {
+                return e.choice == id && e.player == t.player.action && e.enemy == t.enemy.action &&
+                       e.first == t.playerFirst && e.cleanup == t.player.defenceRecovered;
+            });
+            const bool temporary = it == edges.end() && !room;
+            if (it == edges.end()) {
+                if (!temporary) --room;
+                auto& e = edges.emplace_back();
+                e.player = t.player.action; e.enemy = t.enemy.action;
+                e.first = t.playerFirst; e.cleanup = t.player.defenceRecovered; e.choice = id;
+                e.after = parent;
+                e.after.flags = flags;
+                BE::present(child,e.after,t,false,id,&e.draws);
+                e.covered = camera::UsedBranchChoice() ? camera::EquivalentBranchChoices() : ~0u;
+                counter = e.after.flags;
+                it = edges.end()-1;
+            } else it->draws.replay(child.position,counter);
+            covered |= it->covered;
+            const bool hit = match(child,it->after,counter,observations.subspan(1),it->next);
+            if (temporary) edges.pop_back();
+            if (hit) return true;
+        }
+        return false;
     });
 }
 
@@ -301,9 +353,10 @@ Matches bruteForce(const Node& initial, uint64_t start, uint64_t end,
             camera::ScopedRow4Search policy;
             const auto stop = i+1 == threads ? end : start + width * (i+1);
             auto& found = local[i];
+            Scan scan;
             for (auto seed = start + width * i; seed < stop; ++seed) {
                 lcg::init(seed);
-                if (!match(initial,observations,found.turns)) continue;
+                if (!scan.match(initial.battle,initial.camera,initial.camera.flags,observations,scan.root)) continue;
                 ++found.count;
 #ifdef __EMSCRIPTEN__
                 // worker.js merges decimal hits across variants, including
@@ -312,6 +365,7 @@ Matches bruteForce(const Node& initial, uint64_t start, uint64_t end,
 #endif
                 if (found.seeds.size() < 32) found.seeds.push_back(seed);
             }
+            found.turns = scan.turns;
         } catch (...) { errors[i] = std::current_exception(); }
     };
     if (threads == 1) scan(0);
