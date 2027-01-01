@@ -546,19 +546,42 @@
         }
     }
 
-    // The four duels share one inventory, including the transition to Lv7.
-    // Each WASM call replays this encounter's entire prefix from its start.
-    const initialSkeletonStock = {herbs: 6, mp: 15};
-    let skeletonStock = {...initialSkeletonStock};
+    // Only herbs carry over. Each search replays from this battle's opening HUD.
+    const initialSkeletonHerbs = 6;
+    let skeletonHerbs = initialSkeletonHerbs;
     window.addEventListener("battle-auto-timer-change", () => {
-        if (!window.battleAutoTimer.isRunning()) skeletonStock = {...initialSkeletonStock};
+        if (!window.battleAutoTimer.isRunning()) skeletonHerbs = initialSkeletonHerbs;
     });
+
+    const statusCanvas = document.createElement("canvas");
+    statusCanvas.width = VisionNew.statusCrop.w;
+    statusCanvas.height = VisionNew.statusCrop.h;
+    const statusContext = statusCanvas.getContext("2d", {willReadFrequently: true});
+
+    function captureSkeletonStatus(video, time) {
+        const start = state.skeletonStart;
+        if (!start || start.status || state.history.length) return;
+        const {x, y, w, h} = VisionNew.statusCrop;
+        if (video.videoWidth < x+w || video.videoHeight < y+h) return;
+        statusContext.drawImage(video, x, y, w, h, 0, 0, w, h);
+        const reading = VisionNew.readBattleStatus(statusContext.getImageData(0, 0, w, h).data);
+        const previous = start.pending;
+        if (!reading || reading.hp > 51 || reading.mp > 17) {
+            start.pending = null;
+            return;
+        }
+        if (previous && time > previous.time && time - previous.time <= .35 &&
+            reading.hp === previous.hp && reading.mp === previous.mp) {
+            start.status = reading;
+        }
+        start.pending = {...reading, time};
+    }
 
     function resetConsoleState({resetReader = true, clearActions = false} = {}) {
         window.resetVisionSearch?.({clearActions});
         if (clearActions) state.lastVisionInput = "";
         if (resetReader) state.reader?.reset();
-        state.skeletonStart = state.reader?.emulator?.branch === "gaikotu_new_arugo" ? {...skeletonStock} : null;
+        state.skeletonStart = state.reader?.emulator?.branch === "gaikotu_new_arugo" ? {herbs: skeletonHerbs} : null;
         ui.messageText.textContent = "-";
         cancelDamageEdit();
         state.history = [];
@@ -957,8 +980,9 @@
         }
         const command = state.reader.profile?.encode?.(historyEntries, h, m, s, state.reader.enemyActionsForTurn) || "";
         if (!state.skeletonStart || !command) return command;
-        const {herbs, mp} = state.skeletonStart;
-        return command.replace(battleTimePrefix, `$&herbs=${herbs} mp=${mp} `);
+        const {herbs, status} = state.skeletonStart;
+        const stats = status ? `hp=${status.hp} mp=${status.mp} ` : "";
+        return command.replace(battleTimePrefix, `$&herbs=${herbs} ${stats}`);
     }
 
     function getDamageChannel(actionId) {
@@ -1095,10 +1119,7 @@
         };
         state.history.push(entry);
         // Charge accepted actions, never proposed tactics, OCR damage updates or retries.
-        if (state.skeletonStart) {
-            if (entry.actionId === 23) skeletonStock.herbs = Math.max(0, skeletonStock.herbs - 1);
-            if (entry.actionId === 26) skeletonStock.mp = Math.max(0, skeletonStock.mp - 2);
-        }
+        if (state.skeletonStart && entry.actionId === 23) skeletonHerbs = Math.max(0, skeletonHerbs - 1);
         advanceDisplayPointer();
 
         const limit = getTurnActionLimit(state.displayTurnActions, state.turnIndex);
@@ -1294,6 +1315,7 @@
                     const message = state.reader.readFrame(readPixels(VisionNew.crop), mediaTime,
                         healing ? readPixels(VisionNew.healCrop) : null);
                     if (message.entrance) startOcrBattle(message.entrance);
+                    if (!message.candidate) captureSkeletonStatus(ui.video, mediaTime);
                     ui.messageText.textContent = message.text || "-";
                     drawOverlay(message.damageReadings);
                     handlePendingDamages(message.matches, message.damageReadings, Boolean(message.candidate));

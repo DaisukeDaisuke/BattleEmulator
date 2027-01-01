@@ -1943,19 +1943,23 @@ async function runSearch({rawInput = ui.actionInput.value, seedOnly = false, man
     setSeedState(phase ? "phaseRunning" : "running", 0);
     const inputActions = parsed.actions.join(" ");
 
-    const moduleUrl = new URL(state.active.module, window.location.href).toString();
     const clients = [];
     signal.addEventListener("abort", () => clients.forEach(client => client.terminate()));
     try {
-        const urls = [moduleUrl];
-        if (state.searchAllVariants) {
-            // Prepare all published loadouts in each worker, selected build first.
-            for (const emulator of state.emulators) {
-                if (emulator.branch !== branch) continue;
-                const url = new URL(emulator.module, window.location.href).href;
-                if (!urls.includes(url)) urls.push(url);
-            }
+        // A Lv7 opening HUD can exceed Lv6's maxima. Do not let an impossible
+        // Lv6 build fail preparation for the whole skeleton ALL search.
+        const lv7Only = state.searchAllVariants && branch === "gaikotu_new_arugo" &&
+            parsed.actions.some(token => (token.startsWith("hp=") && Number(token.slice(3)) > 46) ||
+                                         (token.startsWith("mp=") && Number(token.slice(3)) > 15));
+        const builds = state.searchAllVariants ? [state.active, ...state.emulators] : [state.active];
+        const urls = [];
+        for (const emulator of builds) {
+            if (emulator.branch !== branch || (lv7Only && emulator.id !== "gaikotu_lv7")) continue;
+            const url = new URL(emulator.module, window.location.href).href;
+            if (!urls.includes(url)) urls.push(url);
         }
+        if (!urls.length) throw new Error("gaikotu_lv7 is unavailable");
+        const moduleUrl = urls[0];
         const payloads = await Promise.all(urls.map(url => ensureModulePayload(url, signal)));
         const payload = payloads[0];
         await ensureWorkerScript(signal);

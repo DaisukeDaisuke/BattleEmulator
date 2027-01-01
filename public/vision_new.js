@@ -128,6 +128,75 @@ const VisionNew = (() => {
     // Approximate head area only; the digits can move and scale within it.
     const healCrop = {x:400,y:48,w:160,h:208};
     const pitch = 3.75, width = 216;
+    // Bottom screen to the right of the battle (OBS origin 960,0). The HUD
+    // uses bold 6x8 digits, not the message font. As for battle text, keep
+    // only 2x2 ink counts, zero-padded to the classifier's 12x12 window.
+    const statusCrop = {x:992, y:116, w:224, h:120};
+    const statusDigits = new BattleSet({
+        0:'344300200200344300000000000000000000', 1:'300000444400000000000000000000000000',
+        2:'301400213200330400000000000000000000', 3:'302300220200344300000000000000000000',
+        4:'344000323200223200000000000000000000', 5:'442300220200214300000000000000000000',
+        6:'344300220200314300000000000000000000', 7:'400000213400431000000000000000000000',
+        8:'334300220200334300000000000000000000', 9:'341300202200344300000000000000000000'
+    });
+    const statusLabels = new BattleSet({
+        HP:'232000020000222000222000220000220000', MP:'322000121000222000222000220000220000'
+    });
+    function readBattleStatus(pixels, channels=4) {
+        const {x,y,w,h} = statusCrop;
+        if (pixels.length !== w*h*channels) return null;
+        const cols = new Uint16Array(12);
+        let best = Infinity, result = null;
+        let dx, dy, score;
+        function sampleCell(left, top, width, height) {
+            let ink = 0;
+            cols.fill(0);
+            for (let j=0; j<height; j++) {
+                const row = Math.floor((top+j+.5)*pitch) - y + dy;
+                for (let i=0; i<width; i++) {
+                    const col = Math.floor((left+i+.5)*pitch) + 960 - x + dx;
+                    const k = (row*w+col)*channels;
+                    // White or yellow text on the dark status panel.
+                    if (pixels[k]+pixels[k+1] > 340) {
+                        cols[i] |= 1 << j;
+                        ink++;
+                    }
+                }
+            }
+            return ink;
+        }
+        function labelDistance(top, index) {
+            const ink = sampleCell(12,top,12,6);
+            return statusLabels.nearest(cols,0,ink,[index])?.dist ?? Infinity;
+        }
+        function numberAt(top) {
+            let value = 0, started = false;
+            for (const left of [36,46,56]) {
+                const ink = sampleCell(left,top,6,8);
+                if (!started && left !== 56 && ink <= 1) continue;
+                const digit = statusDigits.nearest(cols,0,ink);
+                // The closest pair (6/8) is three counts apart.
+                if (!digit || digit.dist > 1 || (!started && left !== 56 && digit.char === '0')) return null;
+                score += digit.dist;
+                value = value*10 + Number(digit.char);
+                started = true;
+            }
+            return value;
+        }
+        // Both labels and all digits must fit the same OBS alignment.
+        for (dy=-5; dy<=5; dy++) for (dx=-5; dx<=7; dx++) {
+            score = labelDistance(37,0);
+            if (score > 3 || score > best) continue;
+            score += labelDistance(53,1);
+            if (score > 5 || score > best) continue;
+            const hp = numberAt(35), mp = numberAt(51);
+            if (!hp || mp === null || score > best) continue;
+            if (score < best) result = {hp,mp};
+            else if (hp !== result?.hp || mp !== result?.mp) result = null;
+            best = score;
+        }
+        return result;
+    }
     // D-uw5B9n3_8: calibrated from the entrance, lit floor and dimmed attack
     // frames. Keys are emulator branch prefixes, not action definitions.
     // [display name, dim below (0..255), lit stroke, lit overlap, dim stroke, dim overlap]
@@ -2156,7 +2225,7 @@ const VisionNew = (() => {
         };
     }
 
-    return {BattleSet, Dictionary, signature, crop, healCrop, screen, recognizer, decode, sample, tracker, battle, battleThresholds,
+    return {BattleSet, Dictionary, signature, crop, healCrop, statusCrop, readBattleStatus, screen, recognizer, decode, sample, tracker, battle, battleThresholds,
         createRegistry, createReader, buildEarlyInput, buildGroupedInput, registerBoss, getBoss, createBattleReader};
 })();
 
