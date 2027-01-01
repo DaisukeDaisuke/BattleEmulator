@@ -1001,6 +1001,16 @@ echo implode(", ", $results);
 */
 
 
+static void processCriticalRage(int *position, Player &enemy) {
+    const int roll = lcg::getPercent<100>(position); // 0x021eb8c8
+    if (enemy.rage) return; // 怒り中は期間を再抽選しない
+    const int turns = lcg::intRangeRand(position, 2, 4); // 0x021eb8f0
+    if (roll < 75) {
+        enemy.rage = true;
+        enemy.rageTurns = turns;
+    }
+}
+
 /**
  * @brief 各種バトルアクションを実行する関数。
  *
@@ -1132,21 +1142,7 @@ int BattleEmulator::callAttackFun(int32_t Id, int* position, Player* players, in
                 (*position)++;
             }
             (*position)++; //?
-            if(kaisinn){
-                if(!players[1].rage){
-                    auto p = lcg::getPercent<100>(position);
-                    auto turns2 = lcg::intRangeRand(position, 3, 4);
-                    if (p < 75) {
-                        players[attacker].rage = true;
-                        players[attacker].rageTurns = turns2;
-                    }
-                    // (*position)++; //会心時特殊処理　0x021e54fc
-                    // (*position)++; //会心時特殊処理　0x021eb8c8
-                }
-                else{
-                    (*position)++; //会心時特殊処理　既に怒り狂ってる場合は1消費になる
-                }
-            }
+            if (kaisinn) processCriticalRage(position, players[1]);
             if (!players[0].paralysis) {
                 if (!players[attacker].specialCharge && lcg::getPercent<100>(position) < 1) {
                     players[attacker].specialCharge = true;
@@ -1247,14 +1243,7 @@ int BattleEmulator::callAttackFun(int32_t Id, int* position, Player* players, in
                     return totalDamage;
                 }
             }
-            if(hasKaisinn){
-                auto p = lcg::getPercent<100>(position);
-                auto turns2 = lcg::intRangeRand(position, 3, 4);
-                if (p < 75) {
-                    players[attacker].rage = true;
-                    players[attacker].rageTurns = turns2;
-                }
-            }
+            if (hasKaisinn) processCriticalRage(position, players[1]);
             if(preHP[1] > 0){
                 if(!players[attacker].specialCharge && lcg::getPercent<100>(position) < 1){
                     players[attacker].specialCharge = true;
@@ -1798,21 +1787,7 @@ int BattleEmulator::callAttackFun(int32_t Id, int* position, Player* players, in
                 (*position)++;
             }
             (*position)++; //?
-            if(kaisinn){
-                if(!players[1].rage){
-                    auto p = lcg::getPercent<100>(position);
-                    auto turns2 = lcg::intRangeRand(position, 3, 4);
-                    if (p < 75) {
-                        players[attacker].rage = true;
-                        players[attacker].rageTurns = turns2;
-                    }
-                    // (*position)++; //会心時特殊処理　0x021e54fc
-                    // (*position)++; //会心時特殊処理　0x021eb8c8
-                }
-                else{
-                    (*position)++; //会心時特殊処理　既に怒り狂ってる場合は1消費になる
-                }
-            }
+            if (kaisinn) processCriticalRage(position, players[1]);
             if (!players[0].paralysis && !players[0].sleeping) {
                 if (!players[attacker].specialCharge && lcg::getPercent<100>(position) < 1) {
                     players[attacker].specialCharge = true;
@@ -1946,21 +1921,7 @@ int BattleEmulator::callAttackFun(int32_t Id, int* position, Player* players, in
             else{
                 baseDamage = 0;
             }
-            if(kaisinn){
-                if(!players[1].rage){
-                    auto p = lcg::getPercent<100>(position);
-                    auto turns2 = lcg::intRangeRand(position, 3, 4);
-                    if (p < 75) {
-                        players[attacker].rage = true;
-                        players[attacker].rageTurns = turns2;
-                    }
-                    // (*position)++; //会心時特殊処理　0x021e54fc
-                    // (*position)++; //会心時特殊処理　0x021eb8c8
-                }
-                else{
-                    (*position)++; //会心時特殊処理　既に怒り狂ってる場合は1消費になる
-                }
-            }
+            if (kaisinn) processCriticalRage(position, players[1]);
             if(players[defender].hp - baseDamage >= 0){
                 if(!players[attacker].specialCharge && lcg::getPercent<100>(position) < 1){
                     players[attacker].specialCharge = true;
