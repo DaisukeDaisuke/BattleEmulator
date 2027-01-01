@@ -23,6 +23,10 @@
     ]);
     // Normal battle music alone is not enough to identify a timed encounter.
     const encounterLagMs = new Map([
+        // 初戦（スライム＋ズッキーニャ）：BGM開始からC初回書き込みまで、入力待ち0/11/23/37/84Fの平均。
+        ['slime', 1392.2],
+        // 東塔：Lv6・Lv6皮のぼうし・Lv7の各1体/2体、移動開始0～32F（4F刻み）の54戦平均。
+        ['gaikotu', -259.8],
         // メタル3種はBT（0x02108D20）をずらし、単体で各32回の平均を採用。
         // 上入力開始は0～64Fの偶数（53Fの検証と同じ戦闘フレームになる52Fを除外）。
         // 暗転の差はシード初期化後に生じるため、補正に加算しない。
