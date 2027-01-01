@@ -316,6 +316,8 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
         if (genePosition >= 0 && Gene[genePosition] > 0 && !players[0].sleeping && !players[0].paralysis) {
             const int command = Gene[genePosition];
             const int id = command & ACTION_ID_MASK;
+            // 入力済みの手順も、装備変更や先攻判定の前に所持数を確認する。
+            if (id == MEDICINAL_HERBS && players[0].medicinal_herbs_count <= 0) return false;
             const bool bare = (command & ACTION_BARE_HANDS) &&
                 (id == DEFENCE || id == FLEE_ALLY || id == HEAL || id == MEDICINAL_HERBS);
             const int requested = bare ? BareHandsATK : EquippedATK;

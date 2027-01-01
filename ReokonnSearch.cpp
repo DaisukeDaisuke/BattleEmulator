@@ -320,8 +320,12 @@ bool ReokonnSearch::Replay(const Player initial[2], uint64_t seed,
     if (!initial || !actions || !seed || length < 0 || length >= 350) return false;
     // This encounter has no way to replenish MP or herbs. Check the
     // command set before execution and actual consumption after replay.
-    for (int i = 0; i < length; ++i)
+    int herbs = initial[0].medicinal_herbs_count;
+    for (int i = 0; i < length; ++i) {
         if (!Legal(initial[0], actions[i]) || !Safe(initial[0], actions[i])) return false;
+        // The item must be selectable even when the enemy would act first and KO us.
+        if ((actions[i] & B::ACTION_ID_MASK) == B::MEDICINAL_HERBS && --herbs < 0) return false;
+    }
     state = ReokonnState{}; state.players[0] = initial[0]; state.players[1] = initial[1];
     log.clear(); lcg::init(seed, true);
     if (length && initial[0].hp > 0 && initial[1].hp > 0)
