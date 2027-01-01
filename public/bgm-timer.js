@@ -8,12 +8,12 @@
     // Signed ms from matched onset to the first InitRandom write to 0x02385f0c.
     // v9 means, start delays 0/11/23/37/84 F, A 3F on/off except for metals.
     // Key by OCR scene, not WASM availability. See DQ9_BGM_TIMING.csv.
-    const meanBossLagMs = 1062.7; // Mean of the 24 measured boss-music scenes.
+    const meanBossLagMs = 1062.7; // Audio-only fallback: mean of the original 24 v9 scenes.
     const bossLagMs = new Map([
         ['burudoga', 1227.1], ['reokonn', 1346.7], ['yo2', 1245.0],
         ['bilyouma', 1144.5], ['zilyadama', 1267.4], ['nusisama1', 1251.6],
-        // No rematch measurement yet. OCR must not retain the previous boss's lag.
-        ['nusisama2', meanBossLagMs],
+        // v10 nusisama2.dst, same five delays: 1425.7–1431.7 ms to the first write.
+        ['nusisama2', 1427.9],
         ['zuo', 1147.2], ['anonn', 1294.4], ['silyarumana', 2078.3],
         ['isinobanninn', 2046.5], ['erusionn', 1268.3], ['gadonnko', 1147.3],
         ['gureinaru', 1330.6], ['goreonn', 1139.7], ['gerunikku1', 1333.5],

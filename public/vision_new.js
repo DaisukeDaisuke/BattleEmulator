@@ -209,7 +209,8 @@ const VisionNew = (() => {
         bilyouma:    ['病魔パンデルム',       96, .60, .51, .53, .49],
         zilyadama:   ['魔神ジャダーマ',      135, .46, .58, .54, .50],
         nusisama1:   ['ぬしさま',            128, .43, .64, .62, .51],
-        nusisama2:   ['ぬしさま',            128, .43, .64, .62, .51],
+        // v10 rematch: background levels around 150 on the lit floor, 74–90 during attacks.
+        nusisama2:   ['ぬしさま',            116, .70, .57, .73, .63],
         isinobanninn:['石の番人',             99, .51, .56, .54, .48],
         zuo:         ['妖毒虫ズオー',         86, .56, .53, .52, .49],
         anonn:       ['アノン',               43, .53, .52, .55, .50],
@@ -284,14 +285,14 @@ const VisionNew = (() => {
             return battleThresholds.gerunikku1;
         }
         const joined = lines.join('');
-        const name = entranceNames.find(n => lines.includes(n+'があらわれた！') || joined === n+'があらわれた！')
+        // The bright first-battle floor can hide the final punctuation.
+        const name = joined === 'ぬしさまがあらわれた' ? 'ぬしさま'
+            : entranceNames.find(n => lines.includes(n+'があらわれた！') || joined === n+'があらわれた！')
             || (pixels && (entranceName(dict, sample(pixels,channels,1,{layout}))
                 || entranceName(dict, sample(pixels,channels,0,{layout}))));
         if (!name) return null;
         const matches = Object.values(battleThresholds).filter(([n])=>n===name);
         if (matches.length<2) return matches[0];
-        // These entrances have the same text. Only select the rematch explicitly.
-        if (name === 'ぬしさま') return selected === battleThresholds.nusisama2 ? selected : battleThresholds.nusisama1;
         if (!pixels) return matches.includes(selected) ? selected : matches[0];
         // A rematch can follow the first battle without a manual branch change.
         // Use the floor during the entrance, not the previously selected boss.
@@ -301,6 +302,11 @@ const VisionNew = (() => {
         }
         const t = battleThresholds;
         switch (name) {
+            case 'ぬしさま':
+                // (G-B)/(G-R) is about .6 on the green floor and .2 on the blue rematch floor.
+                // Keep the manual selection when the capture lacks colour contrast.
+                if (g-r < 20*count) return matches.includes(selected) ? selected : t.nusisama1;
+                return g-b < .4*(g-r) ? t.nusisama2 : t.nusisama1;
             case 'ゴレオン将軍': return b>r ? t.goreonn2 : t.goreonn;
             case 'ゲルニック将軍': return g>r ? t.gerunikku2 : t.gerunikku1;
             case 'ギュメイ将軍': return r-b>25*count ? t.gilyumei2 : t.gilyumei1;
