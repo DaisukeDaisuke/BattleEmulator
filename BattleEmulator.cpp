@@ -529,6 +529,7 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                     if (transitionEvents != nullptr && transitionEventCount != nullptr && *transitionEventCount < 8) {
                         transitionEvents[(*transitionEventCount)++] = c;
                     }
+                    const bool wasSleeping = players[0].sleeping;
                     basedamage = callAttackFun(c, position, players, 1, 0, NowState,
                                                transitionEvents, transitionEventCount);
                     actions[actionsPosition++] = c;
@@ -566,6 +567,12 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                                           def1, poi, agl, counterJ - 1,
                                           player0_has_initiative, ehp,
                                           ahp, tmpState, players[0].specialChargeTurn, players[0].mp, defenseFlag, players[0].sleeping);
+                        // 後攻で被弾して目を覚ました場合、覚醒表示はその一撃の直後に入る。
+                        if (!player0_has_initiative && wasSleeping && !players[0].sleeping && players[0].hp > basedamage) {
+                            BattleResult::add(result, SLEEPING, 0, false, def1, poi, agl, counterJ - 1,
+                                              player0_has_initiative, ehp, ahp, tmpState, players[0].specialChargeTurn,
+                                              players[0].mp, defenseFlag, false);
+                        }
                     } else if (mode != -1 && mode != -2) {
                         if (
                             c == ATTACK_ENEMY ||
@@ -623,14 +630,10 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                 }
             } else {
                 int32_t action = actionTable & 0xffff;
-                auto skipTurn = false;
                 if (action == SLEEPING && !player0_has_initiative && !players[0].sleeping) {
-                    skipTurn = true;
+                    continue; // 被弾による覚醒は敵の行動時に記録済み。
                 }
-                if (action == BattleEmulator::FLEE_ALLY) {
-                    skipTurn = true;
-                }
-                if (!skipTurn) {
+                if (action != BattleEmulator::FLEE_ALLY) {
                     //--------start_FUN_02158dfc-------
                     if (!players[0].paralysis && !players[0].sleeping) {
                         (*position) += 1;
@@ -1139,26 +1142,9 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
             break;
         case BattleEmulator::SLEEPING:
         case BattleEmulator::CURE_SLEEPING:
-            (*position) += 2;
-            (*position)++; //関係ない
-            (*position)++; //会心
-            (*position)++; //回避
-            FUN_0207564c(position, players[attacker].defaultATK, players[attacker].def);
-            (*position)++; //不明
-            if (!players[attacker].specialCharge && !players[attacker].sleeping && !players[attacker].paralysis) {
-                (*position)++; //必殺チャージ(敵)
-                if (lcg::getPercent<100>(position) < 1) {
-                    //0x021ed7a8
-                    players[attacker].specialCharge = true;
-                    players[attacker].specialChargeTurn = 6;
-                }
-            }
-            baseDamage = 0;
-            resetCombo(NowState);
-            break;
         case BattleEmulator::ACROBATIC_STAR:
         case BattleEmulator::DEFENCE:
-            // 防御・アクロバットスターは使用者自身が対象。
+            // 睡眠中も自分への仮ダメージが 0 なら、0/1 の再抽選を行う。
             (*position) += 2;
             (*position)++; //関係ない
             (*position)++; //会心
