@@ -1493,7 +1493,8 @@ const VisionNew = (() => {
     }
     const skeletonAction = skeletons.actionFor;
     skeletons.actionFor = function(text) {
-        const id = skeletonAction.call(this,text);
+        // A flickering ！→』 must not split one attack into two OCR slots.
+        const id = skeletonAction.call(this, text.replace(/』$/, '！'));
         if (id !== 1 && id !== 181) return id;
         const actor = /がいこつ([ＡＢAB])/.exec(text)?.[1];
         if (!actor) return null;
