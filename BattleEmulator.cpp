@@ -1805,7 +1805,8 @@ int BattleEmulator::callAttackFun(int32_t Id, int* position, Player* players, in
             (*position)++; //0x02158584 会心
             (*position)++; //0x021ec6f8 不明
             (*position)++; //0x02157f58 ニセ回避
-            baseDamage = FUN_0207564c(position, players[attacker].atk, players[attacker].def);
+            // 自分への仮打撃は、すてみの攻撃力補正を含めない。
+            baseDamage = FUN_0207564c(position, players[attacker].defaultATK, players[attacker].def);
             if(baseDamage == 0){
                 baseDamage = lcg::getPercent<2>(position); //0x021e81a0
             }
