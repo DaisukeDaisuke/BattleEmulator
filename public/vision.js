@@ -104,6 +104,7 @@
         loopToken: 0,
         detached: false,
         reader: null,
+        skeletonStart: null,
         lastVisionInput: "",
         lastFrameAt: 0,
         lastFpsAt: 0,
@@ -545,10 +546,19 @@
         }
     }
 
+    // The four duels share one inventory, including the transition to Lv7.
+    // Each WASM call replays this encounter's entire prefix from its start.
+    const initialSkeletonStock = {herbs: 6, mp: 15};
+    let skeletonStock = {...initialSkeletonStock};
+    window.addEventListener("battle-auto-timer-change", () => {
+        if (!window.battleAutoTimer.isRunning()) skeletonStock = {...initialSkeletonStock};
+    });
+
     function resetConsoleState({resetReader = true, clearActions = false} = {}) {
         window.resetVisionSearch?.({clearActions});
         if (clearActions) state.lastVisionInput = "";
         if (resetReader) state.reader?.reset();
+        state.skeletonStart = state.reader?.emulator?.branch === "gaikotu_new_arugo" ? {...skeletonStock} : null;
         ui.messageText.textContent = "-";
         cancelDamageEdit();
         state.history = [];
@@ -945,7 +955,10 @@
         if (h === undefined && m === undefined && s === undefined) {
             [h, m, s] = getBattleStartTime();
         }
-        return state.reader.profile?.encode?.(historyEntries, h, m, s, state.reader.enemyActionsForTurn) || "";
+        const command = state.reader.profile?.encode?.(historyEntries, h, m, s, state.reader.enemyActionsForTurn) || "";
+        if (!state.skeletonStart || !command) return command;
+        const {herbs, mp} = state.skeletonStart;
+        return command.replace(battleTimePrefix, `$&herbs=${herbs} mp=${mp} `);
     }
 
     function getDamageChannel(actionId) {
@@ -1081,6 +1094,11 @@
             damage: damageChannel ? -1 : 0
         };
         state.history.push(entry);
+        // Charge accepted actions, never proposed tactics, OCR damage updates or retries.
+        if (state.skeletonStart) {
+            if (entry.actionId === 23) skeletonStock.herbs = Math.max(0, skeletonStock.herbs - 1);
+            if (entry.actionId === 26) skeletonStock.mp = Math.max(0, skeletonStock.mp - 2);
+        }
         advanceDisplayPointer();
 
         const limit = getTurnActionLimit(state.displayTurnActions, state.turnIndex);

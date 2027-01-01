@@ -1859,11 +1859,14 @@ window.requestVisionSearch = (command, target) => {
 
 function displayedTable(branch, seed, output) {
     const hasRows = /^turn\b[^\n]*\baAct\b/m.test(output);
-    if (branch !== "gerunikku1_new_arugo" && branch !== "kira_ama_new_arugo") {
+    if (branch !== "gerunikku1_new_arugo" && branch !== "kira_ama_new_arugo" && branch !== "gaikotu_new_arugo") {
         return hasRows ? {seed, complete: true} : null;
     }
+    // In ALL mode the worker joins matching builds under separate headings.
+    // A complete build must not suppress rechecks for another build's common move.
+    const sections = output.trimStart().split(/(?=^=== .+ ===$)/m);
+    const complete = sections.every(section => /^SEARCH_STATUS complete$/m.test(section));
     // A common move and branches can appear even without any future rows.
-    const complete = /^SEARCH_STATUS complete$/m.test(output);
     return complete || hasRows || /^T\d+ 共通手:/m.test(output) ? {seed, complete} : null;
 }
 
