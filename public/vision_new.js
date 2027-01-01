@@ -1175,9 +1175,9 @@ const VisionNew = (() => {
                     // Both OCR readings must share one key while the message is on screen.
                     if (/からだが[つづ]いてゆかず/.test(text)) return 191;
                 }
-                // The blank upper line can read as □― while あのこうげき！
-                // is already visible below. Don't count it first as an enemy hit.
-                text = text.replace(/^[□ー―…。]+(?=あの)/, '');
+                // The blank upper line can flicker to □―□ァ□ while あのこうげき！
+                // is visible below. Keep the same ally action key throughout.
+                text = text.replace(/^[□ー―…。ァ]+(?=あの)/, '');
                 const rules = /^あ[はの]/.test(text) || text.includes(failedFlee) ? allyRules : enemyRules;
                 for (const [id, , cue] of rules) {
                     if (typeof cue === 'string' ? text.includes(cue) : cue.test(text)) return id;
