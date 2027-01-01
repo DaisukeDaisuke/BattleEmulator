@@ -41,7 +41,8 @@ const ui = {
 };
 
 const MULTI_VARIANT_BRANCHES = new Set([
-    "burudoga_v9_new_arugo", "zilyadama_new_arugo", "nusisama1_v2_new_arugo", "gilyumei2_new_arugo"
+    "burudoga_v9_new_arugo", "zilyadama_new_arugo", "nusisama1_v2_new_arugo", "gilyumei2_new_arugo",
+    "gaikotu_new_arugo"
 ]);
 const DEFAULT_OFFSET_SECONDS = 0;
 const DEFAULT_SEARCH_RANGE_SECONDS = 1.5;
@@ -1604,7 +1605,9 @@ function populateEmulators() {
         // A distinct option lets the user pin even the first build after OCR selected it.
         if (MULTI_VARIANT_BRANCHES.has(emu.branch) && !autoBranches.has(emu.branch)) {
             autoBranches.add(emu.branch);
-            const label = t("autoVariants", "Auto (all variants)");
+            const label = emu.branch === "gaikotu_new_arugo"
+                ? (state.lang === "ja" ? "がいこつ 1vs1 ALL" : "Skeleton 1vs1 ALL")
+                : t("autoVariants", "Auto (all variants)");
             ui.emulatorSelect.appendChild(new Option(`${label} [${emu.branch}]`, `auto:${emu.branch}`));
         }
         ui.emulatorSelect.appendChild(new Option(`${emu.label} [${emu.branch}]`, String(index)));

@@ -945,7 +945,7 @@
         if (h === undefined && m === undefined && s === undefined) {
             [h, m, s] = getBattleStartTime();
         }
-        return state.reader.profile?.encode?.(historyEntries, h, m, s) || "";
+        return state.reader.profile?.encode?.(historyEntries, h, m, s, state.reader.enemyActionsForTurn) || "";
     }
 
     function getDamageChannel(actionId) {

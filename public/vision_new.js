@@ -1094,6 +1094,8 @@ const VisionNew = (() => {
         if (scene === battleThresholds.gilyumei1) scene = battleThresholds.gilyumei2;
         // Keep the selected variant (e.g. shield/no shield) when it fits.
         if (sceneForBranch(selected?.branch) === scene && getBoss(selected)) return selected;
+        // The two native skeleton profiles are not browser search targets.
+        if (scene === battleThresholds.gaikotu) return {branch:'gaikotu_new_arugo'};
         const choices = [];
         for (const [branch, variants] of bosses) {
             const preset = sceneForBranch(branch);
@@ -1432,6 +1434,54 @@ const VisionNew = (() => {
         ], [[59,'ドラゴン斬り','ドラゴン斬り',true], defend,
             [26,'ホイミ','はホイミを','heal'], [23,'やくそう','はやくそうを','heal']], true);
     }
+    const soloSkeleton = getBoss({branch:'gaikotu_solo'});
+    // The web parser accepts recovery commands but only hits in the damage stream.
+    const skeletonInput = {actions:{...soloSkeleton.actions,
+        23:{ally:true}, 26:{ally:true}, 0:{ally:false}}};
+    registerBoss('gaikotu_new_arugo', {
+        ...soloSkeleton,
+        phrases:[...soloSkeleton.phrases, 'かぶと割り', 'まだこちらにきづいていない'],
+        setup({register, submit, getBattleState, finishBattle}) {
+            let preemptive = false;
+            register(text => {
+                const opening = /しかしがいこつ(たち)?は□?まだこちらにきづいていない/.exec(text);
+                if (opening) {
+                    if (opening[1]) return finishBattle();
+                    preemptive = true;
+                    return;
+                }
+                const id = this.actionFor(text);
+                if (id == null) return;
+                // Two attacks before the hero's first action rule out a duel.
+                if (!this.actions[id].ally) {
+                    const state = getBattleState?.();
+                    if (state?.turn === 1 && state.history.some(e => !this.actions[e.actionId].ally)) return finishBattle();
+                }
+                submit(id);
+            });
+            return {enemyActionsForTurn: turn => turn === 1 && preemptive ? 0 : 1};
+        },
+        encode(history, h, m, s, enemyActionsForTurn) {
+            const preemptive = enemyActionsForTurn?.(1) === 0;
+            // Wait for both sides before searching. A free opener has only the hero.
+            let end = 0;
+            for (const [i, entry] of history.entries()) {
+                const action = skeletonInput.actions[entry.actionId];
+                if (!action || (action.damage && !(entry.damage >= 0))) break;
+                if (i === 0 && preemptive) {
+                    if (!action.ally) break;
+                } else {
+                    if ((i - Number(preemptive)) % 2 === 0) continue;
+                    if (action.ally === skeletonInput.actions[history[i-1].actionId].ally) break;
+                }
+                end = i + 1;
+            }
+            if (!end) return '';
+            const entries = history.slice(0,end);
+            if (preemptive) entries.unshift({actionId:0});
+            return buildGroupedInput.call(skeletonInput, entries, h, m, s);
+        }
+    });
     const skeletons = getBoss({branch:'gaikotu_pair'});
     skeletons.groupBattle = true;
     skeletons.phrases.push('がいこつＡ','がいこつＢ','かぶと割り');
