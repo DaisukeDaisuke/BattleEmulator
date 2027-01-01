@@ -38,7 +38,7 @@ inline constexpr std::size_t kMaxPresentationRoute = 16;
 }
 
 // Exact neighbor order from overlay_d_00:02170F58.
-[[nodiscard]] DQ9_FREECAM_ROUTE_FORCE_INLINE constexpr std::array<std::uint8_t, 6> PresentationNeighbors(
+[[nodiscard]] constexpr std::array<std::uint8_t, 6> ComputePresentationNeighbors(
     const std::uint8_t node
 ) noexcept {
     if (node >= 81) {
@@ -71,6 +71,19 @@ inline constexpr std::size_t kMaxPresentationRoute = 16;
     };
 }
 
+// The grid is static. Include an invalid entry for every out-of-grid byte,
+// including 0xff, so all callers see the same six slots in ROM order.
+inline constexpr auto kPresentationNeighbors = [] {
+    std::array<std::array<std::uint8_t, 6>, 256> table{};
+    for (std::size_t i = 0; i < table.size(); ++i)
+        table[i] = ComputePresentationNeighbors(static_cast<std::uint8_t>(i));
+    return table;
+}();
+
+[[nodiscard]] constexpr const auto& PresentationNeighbors(const std::uint8_t node) noexcept {
+    return kPresentationNeighbors[node];
+}
+
 #undef DQ9_FREECAM_ROUTE_FORCE_INLINE
 
 struct PresentationPath {
@@ -96,57 +109,43 @@ struct PresentationPath {
         return result;
     }
 
+    if (start == goal) {
+        result.nodes[result.count++] = start;
+        return result;
+    }
     std::array<bool, 81> unavailable{};
     for (const std::uint8_t node : blocked) {
         if (node < unavailable.size()) unavailable[node] = true;
     }
-    unavailable[start] = false;
-    std::array<std::uint8_t, 81> distance{};
-    std::array<std::uint8_t, 81> parent{};
-    // Exact representation of the ROM open-list policy without rescanning all
-    // 81 nodes for every pop. All edges have cost 1, so open nodes can be
-    // partitioned by distance. Within one distance the ROM is newest-first;
-    // a singly-linked LIFO bucket is exactly the same order as list-head push.
-    std::array<std::uint8_t, 81> bucketHead{};
-    std::array<std::uint8_t, 81> nextInBucket{};
-    distance.fill(0xff);
-    parent.fill(kInvalidPresentationNode);
-    bucketHead.fill(kInvalidPresentationNode);
-    nextInBucket.fill(kInvalidPresentationNode);
-    distance[start] = 0;
-    bucketHead[0] = start;
-
-    for (std::uint8_t currentDistance = 0; currentDistance < 81; ++currentDistance) {
-        while (bucketHead[currentDistance] != kInvalidPresentationNode) {
-            const std::uint8_t current = bucketHead[currentDistance];
-            bucketHead[currentDistance] = nextInBucket[current];
-
-            if (current == goal) {
-                std::uint8_t node = goal;
-                const std::uint8_t limit = maxRoute < kMaxPresentationRoute
-                    ? maxRoute
-                    : static_cast<std::uint8_t>(kMaxPresentationRoute);
-                while (result.count < limit && node != kInvalidPresentationNode) {
-                    result.nodes[result.count++] = node;
-                    node = parent[node];
-                }
-                return result;
-            }
-
-            const std::uint8_t nextDistance = static_cast<std::uint8_t>(currentDistance + 1);
-            if (nextDistance >= bucketHead.size()) continue;
+    if (unavailable[goal]) return result;
+    unavailable[start] = true;
+    // Unit edges only need two LIFO heads. First discovery fixes the parent
+    // even for ties, so there is no need to expand the rest of the goal layer.
+    // Only discovered nodes are read, after both links have been written.
+    std::array<std::uint8_t, 81> parent, nextInBucket;
+    parent[start] = nextInBucket[start] = kInvalidPresentationNode;
+    std::uint8_t head = start;
+    while (head != kInvalidPresentationNode) {
+        std::uint8_t nextHead = kInvalidPresentationNode;
+        while (head != kInvalidPresentationNode) {
+            const auto current = head;
+            head = nextInBucket[current];
             for (const std::uint8_t next : PresentationNeighbors(current)) {
                 if (next == kInvalidPresentationNode || unavailable[next]) continue;
-                // With unit edge costs and nondecreasing distance buckets, first
-                // discovery is the shortest distance. The old implementation
-                // likewise kept the first equal-distance parent.
-                if (distance[next] != 0xff) continue;
-                distance[next] = nextDistance;
+                unavailable[next] = true;
                 parent[next] = current;
-                nextInBucket[next] = bucketHead[nextDistance];
-                bucketHead[nextDistance] = next;
+                if (next == goal) {
+                    for (auto node = goal; node != kInvalidPresentationNode
+                         && result.count < maxRoute && result.count < result.nodes.size(); node = parent[node]) {
+                        result.nodes[result.count++] = node;
+                    }
+                    return result;
+                }
+                nextInBucket[next] = nextHead;
+                nextHead = next;
             }
         }
+        head = nextHead;
     }
     return result;
 }

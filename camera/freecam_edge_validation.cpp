@@ -293,6 +293,29 @@ bool ValidateMappedMetadata() {
     return mapped >= 10;
 }
 
+bool ValidateGroupPlacement() {
+    ResetBattle();
+    if (!SetPresentationActor(0, ActorState(0, 58))
+        || !SetPresentationActor(1, ActorState(0xc1, 22))) return false;
+    const auto spell = TrackingCameraFor(19, 0xc1);
+    if (spell.source != TriggerSource::action_bact || spell.bactOpcode4fModeMask != 8
+        || spell.order.mode3Selector != 0x33) return false;
+    const auto& hero = ThreadContext().presentationActors[0];
+    if (!ApplyBactOpcode4fPostTrackingEffects(spell, 0)) return false;
+    if (hero.startNode != 58 || hero.worldZ != kPresentationNodePositions[58].z
+        || !hero.battleWorldKnown || hero.battleWorldX != 0 || hero.battleWorldZ != 0) return false;
+
+    // Mode 2 needs two objects, not a particular scope or a planned path.
+    const TrackingCameraDecision pair{TriggerSource::action_bact, 0, 4};
+    if (!ApplyBactOpcode4fPostTrackingEffects(pair, 0)
+        || hero.battleWorldZ != 0) return false; // no actor: no reset
+    if (!ApplyBactOpcode4fPostTrackingEffects(pair, 0, 0xc1)
+        || hero.battleWorldZ <= 0 || hero.battleWorldZ == hero.worldZ) return false;
+    if (!SetPresentationActor(2, ActorState(1, 59))) return false;
+    return ApplyBactOpcode4fPostTrackingEffects(spell, 0)
+        && hero.battleWorldZ == hero.worldZ;
+}
+
 bool ValidateRosterField4Compatibility() {
     ResetBattle();
     constexpr std::array<BattleActorRef, 12> roster{
@@ -485,6 +508,11 @@ int main(const int argc, const char* const* argv) {
     if (!ValidateRosterField4Compatibility()) {
         std::cerr << "FAIL roster-field4-compatibility\n";
         return 6;
+    }
+
+    if (!ValidateGroupPlacement()) {
+        std::cerr << "FAIL group-placement\n";
+        return 8;
     }
 
     const SweepStats stats = SweepTwoActorRoutes();

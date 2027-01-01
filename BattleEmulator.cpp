@@ -74,6 +74,7 @@ namespace {
                 .membershipKind = CameraMembershipKind::player,
                 .membershipKeyA = kHeroBodyItemId, .membershipKeyB = kHeroPrimaryWeaponItemId,
                 .battleWorldKnown = true, .battleWorldX = 0, .battleWorldY = 204, .battleWorldZ = 10240,
+                .battleRadius = 0x1000,
             },
             {
                 .actor = BattleActorRef{BattleActorSide::enemy, 0},
@@ -1347,6 +1348,8 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                                     if (probability1 >= probability2 + (probability1 == 75 ? 1 : 0)) {
                                         players[0].AtkBuffLevel = 0;
                                         RecalculateBuff(players, 0);
+                                        AppendLastActionPresentationChildSlot1(
+                                            dq9::freecam::fast::metadata::kAttackRecoveryPresentationChildActionId);
                                     }
                                 }
 
@@ -1358,6 +1361,8 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                                     if (probability1 >= probability2 + (probability1 == 75 ? 1 : 0)) {
                                         players[0].BuffLevel = 0;
                                         RecalculateBuff(players, 0);
+                                        AppendLastActionPresentationChildSlot1(
+                                            dq9::freecam::fast::metadata::kDefenseRecoveryPresentationChildActionId);
                                     }
                                 }
 
@@ -1918,9 +1923,12 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                     kaihi = true;
                 }
 
-                // Tension is consumed by the attempted physical action even when its selector
-                // or the ordinary physical avoidance path makes the final damage zero.
-                players[attacker].TensionLevel = 0;
+                // 021edd0c queues the slot-1 result even when the thrust misses.
+                if (players[attacker].TensionLevel != 0) {
+                    AppendLastActionPresentationChildSlot1(
+                        dq9::freecam::fast::metadata::kTensionReleasePresentationChildActionId);
+                    players[attacker].TensionLevel = 0;
+                }
 
                 // Live ROM lethal selector-success path does not run the defender's rage
                 // transition before death.  The two ordinary post-damage RNG checks still

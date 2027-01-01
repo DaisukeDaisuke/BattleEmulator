@@ -31,6 +31,17 @@ if (MSVC AND CMAKE_BUILD_TYPE STREQUAL "Debug")
     add_link_options(/INCREMENTAL:NO /DEBUG)  # INCREMENTAL LINKING は無効化
 endif ()
 
+# The generated radius and presentation tables are not stored in Git.
+find_program(NODE node REQUIRED)
+set(CAM ${CMAKE_CURRENT_SOURCE_DIR}/camera)
+file(GLOB CAMERA_INPUTS CONFIGURE_DEPENDS ${CAM}/*.bin ${CAM}/*.csv)
+set(CAMERA_HEADERS ${CAM}/freecam_fast_generated.hpp ${CAM}/freecam_class_generated.hpp
+                   ${CAM}/freecam_paint_generated.hpp)
+add_custom_command(OUTPUT ${CAMERA_HEADERS}
+        COMMAND ${NODE} build_freecam_fast_generated.mjs WORKING_DIRECTORY ${CAM}
+        DEPENDS ${CAM}/build_freecam_fast_generated.mjs ${CAMERA_INPUTS} VERBATIM)
+add_custom_target(freecam_tables DEPENDS ${CAMERA_HEADERS})
+
 set(SOURCES
         main.cpp
         lcg.cpp
@@ -74,13 +85,19 @@ add_executable(erugi1_gilyumei ${SOURCES})
 target_compile_definitions(erugi1_gilyumei PRIVATE gilyumei=1)
 
 foreach(target naitoritti naitoritti_gouketu_opt erugi1_hayate erugi1_gilyumei)
+    add_dependencies(${target} freecam_tables)
     target_link_libraries(${target} PRIVATE Threads::Threads)
 endforeach()
 
 add_executable(freecam_edge_validation
         camera/freecam_edge_validation.cpp
 )
-target_include_directories(freecam_edge_validation PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+add_executable(freecam_fast_validation EXCLUDE_FROM_ALL camera/freecam_fast_validation.cpp)
+add_executable(freecam_validation EXCLUDE_FROM_ALL camera/freecam_validation.cpp)
+foreach(check freecam_edge_validation freecam_fast_validation freecam_validation)
+    add_dependencies(${check} freecam_tables)
+    target_include_directories(${check} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+endforeach()
 
 string(TIMESTAMP BUILD_DATE "%Y-%m-%d" UTC)
 string(TIMESTAMP BUILD_TIME "%H:%M:%S" UTC)
