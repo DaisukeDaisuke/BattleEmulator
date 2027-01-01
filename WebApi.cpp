@@ -38,6 +38,9 @@ std::vector<int> fields(std::string_view s) {
 
 BE::Setup options(std::string_view& s) {
     BE::Setup setup;
+#ifdef GAIKOTU_CAP
+    setup.leatherCap = true;
+#endif
     while (!s.empty()) {
         auto word = s.substr(0,s.find_first_of(" \t\r\n"));
         if (word == "pre") setup.preemptive = true;

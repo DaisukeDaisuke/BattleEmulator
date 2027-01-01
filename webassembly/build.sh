@@ -33,6 +33,7 @@ declare -A BRANCH_VARIANTS
 
 BRANCH_VARIANTS[gaikotu_new_arugo]="
 gaikotu_lv6:-DGAIKOTU_LV6=1
+gaikotu_lv6_cap:-DGAIKOTU_LV6=1 -DGAIKOTU_CAP=1
 gaikotu_lv7:-DGAIKOTU_LV7=1
 "
 
