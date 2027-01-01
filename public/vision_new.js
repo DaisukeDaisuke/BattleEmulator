@@ -158,6 +158,7 @@ const VisionNew = (() => {
         gilyumei2:   ['ギュメイ将軍',        106, .55, .54, .53, .50],
         goreonn2:    ['ゴレオン将軍',        103, .56, .52, .70, .51],
         baruborosu:  ['闇竜バルボロス',       99, .50, .55, .54, .50],
+        gaikotu:     ['がいこつ',              90, .55, .51, .55, .51],
         metaru:      ['メタルスライム',       96, .60, .51, .53, .49], // Same floor as Panderm.
         metalBros:   ['メタルブラザーズ',     80, .55, .30, .53, .48],
         liquidMetal: ['はぐれメタル',        127, .51, .54, .54, .49],
@@ -1423,6 +1424,29 @@ const VisionNew = (() => {
             return sources.length ? `${input}-${sources.join(' ')}-` : input;
         }
     });
+
+    // Native pair profile. Never send the A/B IDs to the single-enemy WASM.
+    registerTextBattle('gaikotu_pair', [2], [
+        [181,'かぶと割り',/かぶと[割わ連]り/,true]
+    ], [[59,'ドラゴン斬り','ドラゴン斬り',true], defend,
+        [26,'ホイミ','はホイミを','heal'], [23,'やくそう','はやくそうを','heal']], true);
+    const skeletons = getBoss({branch:'gaikotu_pair'});
+    skeletons.groupBattle = true;
+    skeletons.phrases.push('がいこつＡ','がいこつＢ','かぶと割り');
+    for (const id of [1,181]) {
+        const action = skeletons.actions[id];
+        const label = action.names.ja;
+        action.names = {ja:label.replace('がいこつ','がいこつＡ')};
+        skeletons.actions[id+1000] = {...action, names:{ja:label.replace('がいこつ','がいこつＢ')}};
+    }
+    const skeletonAction = skeletons.actionFor;
+    skeletons.actionFor = function(text) {
+        const id = skeletonAction.call(this,text);
+        if (id !== 1 && id !== 181) return id;
+        const actor = /がいこつ([ＡＢAB])/.exec(text)?.[1];
+        if (!actor) return null;
+        return /[ＢB]/.test(actor) ? id+1000 : id;
+    };
 
     const metaruCues = [
         ['メタルスライムはメラを',197], ['メタルスライムはにげだした',195],
