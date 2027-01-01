@@ -993,6 +993,13 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
     auto totalDamage = 0;
     auto attackCount = 0;
     bool defenseFlag = false; //防御した場合0x021e81a0のほうが優先度高いらしい。なんで
+    const auto reduceIncomingDamage = [&](int damage, bool ignoreDefence) {
+        const auto &target = players[defender];
+        if (!ignoreDefence && !target.paralysis && !target.sleeping && !target.inactive) {
+            damage = static_cast<int>(damage * target.defence);
+        }
+        return target.TensionLevel == 4 ? damage / 2 : damage;
+    };
     switch (Id & 0xffff) {
         case EERIE_LIGHT:
             (*position) += 2;
@@ -1033,10 +1040,7 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                     players[defender].PoisonTurn = 0;
                 }
 
-                if (players[defender].TensionLevel == 4) {
-                    tmp = baseDamage * 0.5;
-                    baseDamage = static_cast<int>(tmp);
-                }
+                baseDamage = reduceIncomingDamage(baseDamage, false);
                 (*position)++; //0x02158ac4 不明
                 (*position)++; //0x021e54fc 武器の特殊効果判定
             } else {
@@ -1646,17 +1650,11 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                     baseDamage = static_cast<int>(tmp);
                 }
 
-                if (!defenseFlag && !players[0].paralysis && !players[0].sleeping && !players[0].inactive) {
-                    tmp = baseDamage * players[defender].defence;
-                    baseDamage = static_cast<int>(tmp);
-                }
-
-                if (players[defender].TensionLevel == 4) {
-                    tmp = baseDamage * 0.5;
-                    baseDamage = static_cast<int>(tmp);
-                }
-
-                if (baseDamage != 0) {
+                baseDamage = reduceIncomingDamage(baseDamage, defenseFlag);
+                if (baseDamage == 0) {
+                    // SHTなどで最終ダメージが0になった打撃は次のコンボに数えない。
+                    resetCombo(NowState);
+                } else {
                     (*position)++; //目を覚ました
                     (*position)++; //不明
                 }
