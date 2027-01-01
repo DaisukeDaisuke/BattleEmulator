@@ -5,6 +5,7 @@
 #include <chrono>
 #include <iomanip>
 #include <iostream>
+#include <random>
 #include <sstream>
 #include <stdexcept>
 #include <thread>
@@ -81,16 +82,6 @@ std::string label(const BE::Event& e) {
     auto i = std::find(BE::commands.begin(),BE::commands.end(),e.action) - BE::commands.begin();
     return std::string(labels.at(i));
 }
-std::string visible(const BE::Event& e, bool self) {
-    if (e.action == BE::NONE) return {};
-    std::string text = self ? "自" : e.action == BE::ATTACK_ENEMY ? "攻撃" : std::string(BE::name(e.action));
-    if (e.critical) text += "!";
-    if (e.evaded) return text + "回避";
-    if (e.defenceRecovered) text += "(守備回復)";
-    if (e.damage || e.action == BE::ATTACK_ALLY || e.action == BE::DRAGON_SLASH ||
-        e.action == BE::ATTACK_ENEMY) text += std::to_string(e.damage);
-    return text;
-}
 void printHeader(std::ostream& out) {
     out << std::left << std::setw(6) << "turn" << std::setw(8) << "equip" << std::setw(18) << "aAct"
         << std::setw(8) << "target" << std::setw(18) << "eAct1";
@@ -138,15 +129,26 @@ void gaikotu::dumpTable(std::ostream& out, const Node& initial, uint64_t seed, c
         auto groups = outcomes(nodes,in);
         if (groups.empty()) throw std::logic_error("no compatible camera history");
         if (groups.size() > 1 && !past) {
-            out << 'T' << i+1 << " 共通手: " << BE::name(in.command) << (in.off ? " off\n" : "\n");
-            for (size_t j=0; j<groups.size(); ++j) {
-                const auto& g = groups[j];
+            out << 'T' << i+1 << " 共通手: " << label({in.command}) << (in.off ? " (sude)\n" : " (on)\n");
+            std::vector<std::string> rows;
+            for (const auto& g : groups) {
+                std::ostringstream row;
                 const auto& t = g.turn;
-                auto first = visible(t.player,true), second = visible(t.enemy,false);
-                if (!t.playerFirst) std::swap(first,second);
-                out << (j+1 == groups.size() ? "└── " : "├── ") << '[' << j+1 << "] " << first;
-                if (!second.empty()) out << " → " << second;
-                out << (g.after.won() ? " 撃破" : " 継続") << '\n';
+                for (bool enemy : {!t.playerFirst,t.playerFirst}) {
+                    const auto& event = enemy ? t.enemy : t.player;
+                    if (event.action == BE::NONE) continue;
+                    if (row.tellp() > 0) row << " - ";
+                    if (!enemy) row << "自:";
+                    row << label(event);
+                    if (event.damage) row << '(' << event.damage << ')';
+                }
+                row << "  HP=" << g.after.hp;
+                if (g.after.won()) row << " 撃破";
+                auto text = row.str();
+                if (std::find(rows.begin(),rows.end(),text) == rows.end()) rows.push_back(std::move(text));
+            }
+            for (size_t j=0; j<rows.size(); ++j) {
+                out << (j+1 == rows.size() ? "└── " : "├── ") << '[' << j+1 << "] " << rows[j] << '\n';
             }
             return;
         }
@@ -168,6 +170,24 @@ void gaikotu::dumpTable(std::ostream& out, const Node& initial, uint64_t seed, c
 
 #ifndef __EMSCRIPTEN__
 namespace {
+Path debugPrefix(BE::State resources, uint64_t seed) {
+    // Reproducible benchmark input; never draw from the battle C sequence.
+    std::mt19937_64 rng(seed);
+    const int length = std::uniform_int_distribution<int>(1,2)(rng);
+    Path prefix;
+    while (int(prefix.size()) < length) {
+        Path choices;
+        for (auto command : BE::commands) for (bool off : {false,true}) {
+            if (command != BE::FLEE_ALLY && resources.selectable(command,off)) choices.push_back({command,off});
+        }
+        auto move = choices[std::uniform_int_distribution<size_t>(0,choices.size()-1)(rng)];
+        prefix.push_back(move);
+        if (move.command == BE::HEAL) resources.mp -= 2;
+        if (move.command == BE::HERB) --resources.herbs;
+    }
+    return prefix;
+}
+
 void usage() {
     std::cout << R"(gaikotu --search SEED [確定手 ...] [--depth N] [--budget N] [--stats]
         --replay SEED 手 ... | --trace SEED 手 ...
@@ -222,6 +242,7 @@ int main(int argc, char** argv) try {
     }
     Node initial{setup.state(),BE::initialCamera()};
     initial.battle.position = position;
+    if (mode == "--debug3" && inputs.empty()) inputs = debugPrefix(initial.battle,seed);
     if (inputs.size()>64 || initial.battle.position + 48*(inputs.size()+depth)>6800)
         throw std::invalid_argument("sequence too long");
     if (mode == "--replay" || mode == "--trace" || mode == "--branches") {

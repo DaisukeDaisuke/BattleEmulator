@@ -1,5 +1,6 @@
 #pragma once
 #include "BattleEmulator.h"
+#include <compare>
 #include <span>
 #include <iosfwd>
 #include <vector>
@@ -21,8 +22,15 @@ struct Node {
     BE::State battle;
     BE::CameraState camera;
 };
+// One entry per executed enemy/hero event, not State::position (C draws).
+struct BattleResult {
+    int position = 0, equipmentChanges = 0;
+    auto operator<=>(const BattleResult&) const = default;
+    void record(const BE::State& before, const BE::Turn& turn, const BE::State& after);
+};
 struct Result {
-    Path path;
+    Path path; // full verified worst leaf; dumpTable publishes only the common moves
+    BattleResult exact;
     uint64_t transitions = 0, cameraReplays = 0, forks = 0;
     bool won = false, limited = false, prefixMatched = false;
 };
@@ -43,6 +51,14 @@ struct Matches {
 // Half-open range. A seed with several compatible camera paths counts once.
 Matches bruteForce(const Node& initial, uint64_t start, uint64_t end,
                    std::span<const Input> observations, int threads);
+struct SearchRequest {
+    const Node& initial;
+    uint64_t seed;
+    std::span<const Input> prefix;
+    int maxExtraTurns = 32;
+    uint64_t budget = UINT64_MAX;
+    Result run() const;
+};
 Result shortest(const Node& initial, uint64_t seed, std::span<const Input> prefix,
                 int maxExtraTurns, uint64_t budget);
 void replay(const Node& initial, uint64_t seed, std::span<const Input> inputs, bool trace);

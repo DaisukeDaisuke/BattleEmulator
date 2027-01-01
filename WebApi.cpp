@@ -180,7 +180,7 @@ EMSCRIPTEN_KEEPALIVE const char* wasm_search_dump(int index, uint64_t seed, int,
         requireInput(index);
         if (prefix.back().command == BE::NONE) throw std::invalid_argument("waiting for hero action");
         const Node initial{initialState,BE::initialCamera()};
-        auto result = shortest(initial,seed,prefix,8,100000);
+        auto result = SearchRequest{initial,seed,prefix}.run();
         turns = result.transitions;
         std::ostringstream os;
         os << "\nseed=0x" << std::hex << seed << std::dec << '\n';

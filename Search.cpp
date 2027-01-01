@@ -2,10 +2,12 @@
 #include "DamageSources.h"
 #include "lcg.h"
 #include <algorithm>
+#include <chrono>
 #include <exception>
 #include <iostream>
 #include <stdexcept>
 #include <thread>
+#include <unordered_map>
 
 namespace gaikotu {
 bool Input::matches(const BE::Turn& t, BE::State& s) const {
@@ -23,8 +25,17 @@ bool Input::matches(const BE::Turn& t, BE::State& s) const {
     return !lastObserved || s.observedDamage == int(damageLog.size());
 }
 
+void BattleResult::record(const BE::State& before, const BE::Turn& turn, const BE::State& after) {
+    position += (turn.player.action != BE::NONE) + (turn.enemy.action != BE::NONE);
+    equipmentChanges += before.off != after.off;
+}
+
 namespace {
 using Nodes = std::vector<Node>;
+
+bool sameNode(const Node& a, const Node& b) {
+    return a.battle == b.battle && a.camera.flags == b.camera.flags && a.camera.runtime == b.camera.runtime;
+}
 // All HP in a band share the same RNG cursor and camera. A hit can split
 // it at death, 1/4 or 1/2. Never scan once per HP or count a seed twice.
 template<class Visit>
@@ -94,10 +105,7 @@ std::vector<Outcome> step(std::span<const Node> nodes, const Input& in, Result* 
                 it = groups.end()-1;
             }
             cameras(node,s,t,in,stats,trace,[&](const Node& child) {
-                auto same = [&](const Node& old) {
-                    return child.battle == old.battle && child.camera.flags == old.camera.flags &&
-                           child.camera.runtime == old.camera.runtime;
-                };
+                auto same = [&](const Node& old) { return sameNode(child,old); };
                 auto& histories = it->histories;
                 if (std::none_of(histories.begin(),histories.end(),same)) histories.push_back(child);
                 return false;
@@ -115,44 +123,161 @@ Nodes flatten(const std::vector<Outcome>& groups) {
     return nodes;
 }
 
-// A common move must work in all indistinguishable states. Once outcomes
-// visibly diverge, each group can use its own continuation. Return just the
-// common prefix; the caller can then append what it saw and search again.
+using Clock = std::chrono::steady_clock;
+
+struct Start {
+    Nodes nodes;
+    BattleResult cost;
+};
+
+Start fixed(const SearchRequest& request, Result* stats, Clock::time_point deadline) {
+    lcg::init(request.seed);
+    Start start{{request.initial},{}};
+    for (const auto& in : request.prefix) {
+        if (Clock::now() >= deadline) return {};
+        auto groups = step(start.nodes,in,stats,false);
+        std::erase_if(groups,[&](const auto& g){ return (g.turn.player.action == BE::NONE) != in.unplayed; });
+        if (groups.empty()) return {};
+        // A continued turn has both actions (only the hero on the opener).
+        // A terminal first strike can be one event shorter.
+        BattleResult worst;
+        for (const auto& g : groups) {
+            auto cost = start.cost;
+            cost.record(start.nodes.front().battle,g.turn,g.after);
+            worst = std::max(worst,cost);
+        }
+        start.cost = worst;
+        start.nodes = flatten(groups);
+    }
+    return start;
+}
+
+// OR over legal commands, AND over distinct observations. Keep the complete
+// policy until replay, even though dumpTable stops at the first visible fork.
+struct Plan {
+    Input move{BE::NONE};
+    std::vector<Outcome> groups;
+    std::vector<Plan> children;
+};
+
+bool legal(const Nodes& nodes, const Input& move) {
+    return std::all_of(nodes.begin(),nodes.end(),[&](const Node& n) {
+        return n.battle.selectable(move.command,move.off);
+    });
+}
+
+struct Replay {
+    Path actions, worstPath;
+    BattleResult worst;
+    Clock::time_point deadline;
+};
+
+bool verify(const Nodes& nodes, const Plan& plan, BattleResult cost, Replay& replay) {
+    if (Clock::now() >= replay.deadline || !legal(nodes,plan.move)) return false;
+    replay.actions.push_back(plan.move);
+    auto groups = step(nodes,plan.move,nullptr,false);
+    if (groups.empty() || groups.size() != plan.groups.size()) return false;
+    for (size_t i = 0; i < groups.size(); ++i) {
+        const auto& g = groups[i];
+        const auto& expected = plan.groups[i];
+        if (g.turn != expected.turn || g.after != expected.after ||
+            !std::ranges::equal(g.histories,expected.histories,sameNode)) return false;
+        auto next = cost;
+        next.record(nodes.front().battle,g.turn,g.after);
+        if (g.after.won()) {
+            if (plan.children[i].move.command != BE::NONE) return false;
+            if (next > replay.worst) {
+                replay.worst = next;
+                replay.worstPath = replay.actions;
+            }
+        } else if (!verify(g.histories,plan.children[i],next,replay)) return false;
+    }
+    replay.actions.pop_back();
+    return true;
+}
+
 struct Planner {
     Result& result;
     uint64_t budget;
-    bool solve(const Nodes& nodes, int depth, Path& path) {
-        if (!depth) return false;
-        const auto& first = nodes.front().battle;
-        const Input moves[] = {{BE::ATTACK_ALLY}, {BE::DRAGON_SLASH}, {BE::HEAL,first.off},
-            {BE::HERB,first.off}, {BE::DEFENCE,first.off}, {BE::ATTACK_ALLY,true}, {BE::DEFENCE,!first.off}};
+    Clock::time_point deadline;
+    bool quick;
+    struct Failure { Nodes nodes; BattleResult allowance; };
+    std::unordered_multimap<uint64_t,Failure> failed;
+
+    // Only failures under a fully explored lexicographic allowance are reusable.
+    // The key selects a bucket; compare every battle and camera field on a hit.
+    bool solve(const Nodes& nodes, BattleResult left, Plan& plan) {
+        const auto& s = nodes.front().battle;
+        const uint64_t key = (uint64_t(s.position) << 32) ^ (s.enemyHp << 16) ^ (s.hp << 8)
+                           ^ (s.mp << 4) ^ s.herbs ^ nodes.front().camera.flags;
+        // Only a lethal first strike can suppress the enemy after the opener.
+        // Lv6 agility is below even the skeleton's minimum initiative roll.
+        const int last = s.level == 6 ? 2 : 1;
+        const int full = s.preemptive ? 1 : 2;
+        const bool cache = !quick && left.position >= full + last;
+        if (cache) {
+            auto [it,end] = failed.equal_range(key);
+            for (; it != end; ++it) {
+                if (it->second.allowance >= left && std::ranges::equal(nodes,it->second.nodes,sameNode)) return false;
+            }
+        }
+        const Input moves[] = {{BE::ATTACK_ALLY}, {BE::DRAGON_SLASH}, {BE::HERB,s.off},
+            {BE::HEAL,s.off}, {BE::DEFENCE,s.off}, {BE::ATTACK_ALLY,true}, {BE::DEFENCE,!s.off},
+            {BE::HERB,!s.off}, {BE::HEAL,!s.off}};
+        bool mustDefend = false;
         for (const auto& move : moves) {
-            if (depth == 1 && move.command != BE::ATTACK_ALLY && move.command != BE::DRAGON_SLASH) continue;
-            if (!first.selectable(move.command,move.off)) continue;
-            if (result.transitions >= budget) { result.limited = true; return false; }
+            const bool attack = move.command == BE::ATTACK_ALLY || move.command == BE::DRAGON_SLASH;
+            if (quick && (attack ? move.off : move.off != s.off)) continue;
+            if (mustDefend && move.command != BE::DEFENCE) continue;
+            const int change = move.off != s.off;
+            const bool finish = left < BattleResult{full + last,change};
+            // Normal sword uses the same damage roll as Slash, has a superset
+            // of its crit rolls and a stronger crit. Bare can save a switch.
+            if (finish && (move.command != BE::ATTACK_ALLY || (move.off && !s.off))) continue;
+            if (left < BattleResult{s.preemptive ? 1 : last,change} || !legal(nodes,move)) continue;
+            if (result.transitions >= budget || (!(result.transitions % 128) && Clock::now() >= deadline)) {
+                result.limited = true;
+                return false;
+            }
             ++result.transitions;
-            // The last action must win in every remaining HP/camera state.
-            if (depth == 1) {
-                if (std::all_of(nodes.begin(),nodes.end(),[&](const auto& node) {
-                    auto s = node.battle;
-                    BE::prepare(s,move.command,false,move.off);
-                    return s.won();
-                })) { path.push_back(move); return true; }
+            // Probe the upper HP endpoint before paying for camera branches.
+            // Successful probes still go through the full step and fresh replay.
+            if (finish && !std::all_of(nodes.begin(),nodes.end(),[&](const Node& node) {
+                auto after = node.battle;
+                auto t = BE::prepare(after,move.command,false,move.off);
+                BattleResult cost;
+                cost.record(node.battle,t,after);
+                return after.won() && cost <= left;
+            })) continue;
+            auto groups = step(nodes,move,&result,false);
+            if (groups.empty()) continue;
+            if (std::any_of(groups.begin(),groups.end(),[](const auto& g){ return !g.after.hp; })) {
+                // Before the hero can act, only defending changes incoming damage.
+                if (std::any_of(groups.begin(),groups.end(),[](const auto& g){ return g.turn.player.action == BE::NONE; })) {
+                    if (move.command == BE::DEFENCE) break;
+                    mustDefend = true;
+                }
                 continue;
             }
-            auto groups = step(nodes,move,&result,false);
-            if (groups.empty() || std::any_of(groups.begin(),groups.end(),[](const auto& g){ return !g.after.hp; })) continue;
-            const auto mark = path.size();
-            path.push_back(move);
+            std::vector<Plan> children(groups.size());
             bool ok = true;
-            for (const auto& group : groups) {
-                if (!group.after.won() && !solve(group.histories,depth-1,path)) { ok = false; break; }
-                if (groups.size() > 1) path.resize(mark+1);
+            for (size_t i = 0; i < groups.size(); ++i) {
+                const auto& g = groups[i];
+                BattleResult cost;
+                cost.record(s,g.turn,g.after);
+                BattleResult remaining{left.position-cost.position,left.equipmentChanges-cost.equipmentChanges};
+                if (cost > left || (!g.after.won() && !solve(g.histories,remaining,children[i]))) {
+                    ok = false;
+                    break;
+                }
             }
-            if (ok) return true;
-            path.resize(mark);
             if (result.limited) return false;
+            if (ok) {
+                plan = {move,std::move(groups),std::move(children)};
+                return true;
+            }
         }
+        if (cache && failed.size() < 8192 && nodes.size() <= 4) failed.emplace(key,Failure{nodes,left});
         return false;
     }
 };
@@ -210,24 +335,68 @@ Matches bruteForce(const Node& initial, uint64_t start, uint64_t end,
 
 Result shortest(const Node& initial, uint64_t seed, std::span<const Input> prefix,
                 int maxExtraTurns, uint64_t budget) {
+    return SearchRequest{initial,seed,prefix,maxExtraTurns,budget}.run();
+}
+
+Result SearchRequest::run() const {
+    const auto begin = Clock::now();
+    const auto deadline = begin + std::chrono::milliseconds(1470);
     camera::ScopedRow4Search policy;
-    lcg::init(seed);
     Result result;
-    Nodes nodes{initial};
-    for (const auto& in : prefix) {
-        auto groups = step(nodes,in,&result,false);
-        std::erase_if(groups,[&](const auto& g){ return (g.turn.player.action == BE::NONE) != in.unplayed; });
-        nodes = flatten(groups);
-        if (nodes.empty()) return result;
+    auto start = fixed(*this,&result,deadline);
+    if (start.nodes.empty()) {
+        result.limited = Clock::now() >= deadline;
+        return result;
     }
     result.prefixMatched = true;
     result.path.assign(prefix.begin(),prefix.end());
-    std::erase_if(nodes,[](const Node& n){return n.battle.won();});
-    if (nodes.empty()) { result.won = true; return result; }
-    if (!nodes.front().battle.hp) return result;
-    Planner planner{result,budget};
+    auto won = [](const Node& n){ return n.battle.won(); };
+    auto live = start.nodes;
+    std::erase_if(live,won);
+    if (std::any_of(live.begin(),live.end(),[](const Node& n){ return !n.battle.hp; })) return result;
+
+    auto accept = [&](const Plan& plan) {
+        auto fresh = fixed(*this,nullptr,deadline);
+        if (fresh.cost != start.cost || !std::ranges::equal(fresh.nodes,start.nodes,sameNode)) return false;
+        std::erase_if(fresh.nodes,won);
+        Replay replay{Path(prefix.begin(),prefix.end()),{},fresh.cost,deadline};
+        if (fresh.nodes.empty()) replay.worstPath = replay.actions;
+        else if (!verify(fresh.nodes,plan,fresh.cost,replay)) return false;
+        if (result.won && replay.worst >= result.exact) return false;
+        result.exact = replay.worst;
+        result.path = std::move(replay.worstPath);
+        result.won = true;
+        return true;
+    };
+    if (live.empty()) {
+        accept({});
+        return result;
+    }
+
+    // First secure a replayable upper bound without exploring optional
+    // switches. Never carry restricted failures into the full search.
+    const auto& s = live.front().battle;
+    Planner quick{result,budget/5,begin+std::chrono::milliseconds(50),true,{}};
     for (int depth = 1; depth <= maxExtraTurns && !result.limited; ++depth) {
-        if (planner.solve(nodes,depth,result.path)) { result.won = true; break; }
+        Plan plan;
+        if (quick.solve(live,{2*depth - s.preemptive,depth},plan) && accept(plan)) break;
+    }
+    result.limited = false;
+    Planner planner{result,budget,deadline,false,{}};
+    // Every non-terminal turn consumes two events except a preemptive opener.
+    // If a policy exists, search directly below its exact worst leaf instead
+    // of enumerating all the shallower bands again.
+    for (int depth = 1; depth <= maxExtraTurns && !result.limited; ++depth) {
+        BattleResult limit{2*depth - s.preemptive,depth};
+        for (;;) {
+            if (result.won) {
+                limit = {result.exact.position-start.cost.position,
+                         result.exact.equipmentChanges-start.cost.equipmentChanges-1};
+            }
+            Plan plan;
+            if (!planner.solve(live,limit,plan) || !accept(plan)) break;
+        }
+        if (result.won) break;
     }
     return result;
 }
