@@ -1114,7 +1114,7 @@ const VisionNew = (() => {
     // The blank upper line can flicker to ―― or □―□ァ□ above あのこうげき！.
     // Keep the same action key through the flicker without stripping actor names.
     function stripAllyPrefixNoise(text) {
-        return text.replace(/^[□ー―…。ァ]+(?=あの)/, '');
+        return text.replace(/^[□ー―～…。ァ]+(?=あの)/, '');
     }
     const oldSkills = [[54,'ミラクルソード','ミラクルソード',true],
         [56,'アクロバットスター','アクロバットスターになった'],
