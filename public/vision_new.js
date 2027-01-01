@@ -1111,6 +1111,11 @@ const VisionNew = (() => {
     // てっこうまじんＡのこうげき can flicker to エうげき mid-message.
     const enemyHit = [1, '通常攻撃', /の(?:こ[う□][げけ□]|[□エ]う[げけ])[きぎ][！!□１]?$/, true];
     const allyHit = [25, '通常攻撃', /^あの(?:こ[う□][げけ□]|□う[げけ])[きぎ][！!□１]?$/, true];
+    // The blank upper line can flicker to ―― or □―□ァ□ above あのこうげき！.
+    // Keep the same action key through the flicker without stripping actor names.
+    function stripAllyPrefixNoise(text) {
+        return text.replace(/^[□ー―…。ァ]+(?=あの)/, '');
+    }
     const oldSkills = [[54,'ミラクルソード','ミラクルソード',true],
         [56,'アクロバットスター','アクロバットスターになった'],
         [57,'ヒャダルコ','ヒャダルコを',true], [58,'バギ','バギを',true],
@@ -1175,9 +1180,7 @@ const VisionNew = (() => {
                     // Both OCR readings must share one key while the message is on screen.
                     if (/からだが[つづ]いてゆかず/.test(text)) return 191;
                 }
-                // The blank upper line can flicker to □―□ァ□ while あのこうげき！
-                // is visible below. Keep the same ally action key throughout.
-                text = text.replace(/^[□ー―…。ァ]+(?=あの)/, '');
+                text = stripAllyPrefixNoise(text);
                 const rules = /^あ[はの]/.test(text) || text.includes(failedFlee) ? allyRules : enemyRules;
                 for (const [id, , cue] of rules) {
                     if (typeof cue === 'string' ? text.includes(cue) : cue.test(text)) return id;
@@ -1662,7 +1665,7 @@ const VisionNew = (() => {
     });
 
     function pandermAction(str) {
-        if (allyHit[2].test(str)) return 25;
+        if (allyHit[2].test(stripAllyPrefixNoise(str))) return 25;
         if (str.includes('パンデルムの') && enemyHit[2].test(str)) return 1;
         if (defendCue.test(str)) return 27;
         if (str.startsWith('あは')) {
