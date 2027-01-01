@@ -1496,7 +1496,7 @@ const VisionNew = (() => {
     registerTextBattle('nusisama1_v2_new_arugo', [1], [
         [1,'通常攻撃',/^ぬしさまのこうげさ[！!□]?$/,true],
         [71,'つなみ','つなみを',true], [72,'なぎはらい',/な[ぎざさ]はら/,true]
-    ], [...oldSkills, herb, defend]);
+    ], [...oldSkills, herb, defend, [25,'通常攻撃',/^あのこうげさ[！!□]?$/,true]]);
     registerTextBattle('nusisama2_new_arugo', [2], [critical,
         [69,'つなみ','つなみを',true], [70,'なぎはらい','なぎはら',true]
     ], bossAlly, true);
@@ -1870,6 +1870,10 @@ const VisionNew = (() => {
             // sampling boundary. Recheck the original grid for Ishudar hits.
             if (scene === battleThresholds.yo2) {
                 damageRetries.push(recognizer(dict, {scene,dim}), recognizer(dict, {scene,dim,dy:-.5}));
+            }
+            // ジャダーマの暗転中は左端の背景が反撃ダメージの百の位に重なる。
+            if (scene === battleThresholds.zilyadama && dim) {
+                damageRetries.push(recognizer(dict, {...options, light:225}));
             }
             // The lit floor can hide the hit preceding Defend on a scaled capture.
             if (scene === battleThresholds.burudoga && !dim) {
