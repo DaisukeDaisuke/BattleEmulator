@@ -1012,9 +1012,12 @@
         // A counter is a result of the enemy's action, not another turn slot
         // or a damage token. Only its own following value belongs here.
         if (!state.pendingDamage1Enabled) {
-            if (entry?.counterDamage === -1 && !nextActionDetected && damageReadings.damage1) {
-                entry.counterDamage = damageReadings.damage1.value;
-                renderHistory();
+            if (entry?.counterDamage === -1 && !nextActionDetected) {
+                const missed = matches.main && !matches.main.counter;
+                if (missed || damageReadings.damage1) {
+                    entry.counterDamage = missed ? 0 : damageReadings.damage1.value;
+                    renderHistory();
+                }
             }
             return;
         }

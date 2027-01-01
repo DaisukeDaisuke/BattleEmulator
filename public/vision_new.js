@@ -1217,6 +1217,12 @@ const VisionNew = (() => {
                         return;
                     }
                     const id = this.actionFor(text);
+                    if (branch === 'silyarumana_new_arugo' && id === 22) {
+                        // A gust against an already fallen hero repeats the skip text.
+                        // The hero cannot act between the boss's two actions.
+                        const state = getBattleState?.();
+                        if (state?.slot === 2 && state.history.at(-1)?.actionId === 85) return;
+                    }
                     if (id != null) submit(id);
                 });
             },
@@ -1953,7 +1959,7 @@ const VisionNew = (() => {
             // Result cues must agree even if the actor or punctuation flickers.
             // A counter's following damage belongs to the counter, not the missed hit.
             const counter = profile && /^あのカウンター！/.test(text);
-            const guarded = counter || (profile && /ひらりと|はじきかえした|ミ[スノ][！□].*ダメージをうけない/.test(text));
+            const guarded = counter || (profile && /ひらりと|はじきかえした|ミ[スノ][！□].*ダメージを(?:うけない|あたえられない)/.test(text));
             const key = counter ? 'counter' : guarded ? 'guard' : profile?.actionFor?.(text) ?? text;
             const stable = adjacent && key === previous;
             if (time !== lastTime) {
