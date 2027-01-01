@@ -37,7 +37,7 @@ int searchBudgetMs = 1500;
 const Player copiedPlayers[2] = {
 	// プレイヤー1
 	{
-		200, 301, BattleEmulator::GANASADAI2_EQUIPPED_ATK, BattleEmulator::GANASADAI2_EQUIPPED_ATK, 290, 290, 187, 187, 155, // 最初のメンバー
+		200, 301, BattleEmulator::GANASADAI2_EQUIPPED_ATK, BattleEmulator::GANASADAI2_EQUIPPED_ATK, 290, 290, 187, 187, 226, // 最初のメンバー
 		80, 161
 	}, // hasMagicMirror, MagicMirrorTurn, AtkBuffLevel, AtkBuffTurn, TensionLevel
 
