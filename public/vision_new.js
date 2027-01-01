@@ -1016,6 +1016,10 @@ const VisionNew = (() => {
     const heal = n => `h${n}`;
     const medicinalHerb = n => `herb${n}`;
     const earlyInputs = {
+        gaikotu_new_arugo: {
+            unread: {26:'h', 23:'herb'},
+            1:number, 181:n=>`k${n}`, 25:attack, 26:heal, 23:medicinalHerb, 27:'def', 59:dragonSlash
+        },
         reokonn_lv8_new_arugo: {
             // h0 marks enemy Heal. Keep the measured HP in history, but never
             // send a small enemy heal as a bare attack value to InputBuilder.
@@ -1510,11 +1514,11 @@ const VisionNew = (() => {
             [26,'ホイミ','はホイミを','heal'], [23,'やくそう','はやくそうを','heal']], true);
     }
     const soloSkeleton = getBoss({branch:'gaikotu_solo'});
-    // The web parser accepts recovery commands but only hits in the damage stream.
-    const skeletonInput = {actions:{...soloSkeleton.actions,
-        23:{ally:true}, 26:{ally:true}, 0:{ally:false}}};
     registerBoss('gaikotu_new_arugo', {
         ...soloSkeleton,
+        actions:{...soloSkeleton.actions,
+            23:{...soloSkeleton.actions[23], amountOptional:true},
+            26:{...soloSkeleton.actions[26], amountOptional:true}},
         phrases:[...soloSkeleton.phrases, 'かぶと割り', 'まだこちらにきづいていない'],
         setup({register, submit, getBattleState, finishBattle}) {
             let preemptive = false;
@@ -1536,25 +1540,27 @@ const VisionNew = (() => {
             });
             return {enemyActionsForTurn: turn => turn === 1 && preemptive ? 0 : 1};
         },
-        encode(history, h, m, s, enemyActionsForTurn) {
+        encode(history, h, m, s='?', enemyActionsForTurn) {
             const preemptive = enemyActionsForTurn?.(1) === 0;
-            // Wait for both sides before searching. A free opener has only the hero.
             let end = 0;
             for (const [i, entry] of history.entries()) {
-                const action = skeletonInput.actions[entry.actionId];
-                if (!action || (action.damage && !(entry.damage >= 0))) break;
+                const action = this.actions[entry.actionId];
+                if (!action || (action.damage && !(entry.damage >= 0) && !action.amountOptional)) break;
                 if (i === 0 && preemptive) {
                     if (!action.ally) break;
                 } else {
-                    if ((i - Number(preemptive)) % 2 === 0) continue;
-                    if (action.ally === skeletonInput.actions[history[i-1].actionId].ally) break;
+                    if ((i - Number(preemptive)) % 2 === 0) {
+                        // After the opener the API can narrow on an enemy hit alone.
+                        if (i && !action.ally) end = i + 1;
+                        continue;
+                    }
+                    if (action.ally === this.actions[history[i-1].actionId].ally) break;
                 }
                 end = i + 1;
             }
             if (!end) return '';
-            const entries = history.slice(0,end);
-            if (preemptive) entries.unshift({actionId:0});
-            return buildGroupedInput.call(skeletonInput, entries, h, m, s);
+            return buildEarlyInput('gaikotu_new_arugo', history.slice(0,end), h, m,
+                preemptive ? `${s} pre` : s, this.actions);
         }
     });
     const skeletons = getBoss({branch:'gaikotu_pair'});
