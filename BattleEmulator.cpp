@@ -747,7 +747,7 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
 					} else {
 						Player::reduceHp(players[1], basedamage);
 
-						if (mode != -1 && mode != -2) {
+						if (mode != -1 && mode != -2 && action != DOUBLE_UP && action != DEFENCE && action != MAGIC_WATER) {
 							if (!Player::isPlayerAlive(players[1]) && !allyInputEnded(Gene, genePosition, true)) return false;
 							//休んだ場合は、入力後に休みが来る場合がある
 							if ((action == INACTIVE_ALLY) && (
