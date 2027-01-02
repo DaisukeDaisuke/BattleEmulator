@@ -1325,7 +1325,8 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
 				}
 			}
 			if (hasKaisinn) {
-				(*position) += 2;
+				// 連撃の途中で怒った場合も、会心後の怒り継続ターン抽選はない。
+				(*position) += players[1].rage ? 1 : 2;
 			}
 			if (preHP[1] > 0) {
 				if (!players[attacker].specialCharge && lcg::getPercent<100>(position) < 1) {
