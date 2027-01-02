@@ -59,8 +59,8 @@ const BURUDOGA_BRANCH = "burudoga_v9_new_arugo";
 const DISTINCT_PHASES = new Map([
     [SLIME_BRANCH, {center32: -4040n * 32n, radius: 48n}]
 ]);
-// Provisional until the slime → Burudoga interval is measured with hardware BGM.
-const SLIME_TO_BURUDOGA_FRAMES = 5n;
+// Check the predicted frame and its two neighbors, as in ordinary advanced prediction.
+const SLIME_TO_BURUDOGA_FRAMES = 1n;
 const SHORTCUT_STORAGE_KEY = "dq9ButtonShortcutsV3";
 const POINTER_COOLDOWN_MS = 400;
 const AUTO_TIMER_MAX_SECONDS = 30 * 60 * 60;
