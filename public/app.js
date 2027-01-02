@@ -104,6 +104,7 @@ const state = {
     get running() { return this.searchController !== null; },
     pendingSearch: null,
     searchWindow: null,
+    tacticsTable: null,
     visionSearch: null,
     lang: document.documentElement.dataset.lang || "ja",
     theme: document.documentElement.dataset.theme || "lightSepia",
@@ -1689,7 +1690,7 @@ function setActiveEmulator(index, {manual = false} = {}) {
 
     const sameBoss = state.active?.branch === branch;
     if (!sameBoss) state.searchWindow = null;
-    else if (state.searchWindow) state.searchWindow.table = null;
+    state.tacticsTable = null;
     const command = sameBoss && state.visionSearch?.command;
     state.active = emulator;
     state.searchAllVariants = allVariants;
@@ -1893,6 +1894,7 @@ async function scanSeedRanges(clients, ranges, moduleKey, phase, prediction = nu
 
 window.resetVisionSearch = ({clearActions = false} = {}) => {
     state.searchWindow = null;
+    state.tacticsTable = null;
     state.visionSearch = null;
     if (!clearActions) return;
     // Keep the sample (including its fraction) independent of OCR actions.
@@ -1982,14 +1984,10 @@ async function runSearch({rawInput = ui.actionInput.value, seedOnly = false, man
     const prediction = timerSample ? window.battleAutoTimer.querySeedRanges(input) : [];
     const fallback = ui.phaseFallback.checked;
     // Manual and OCR actions share one window for the same boss and capture.
-    if (state.searchWindow?.timeUnits !== preciseTimeUnits) {
-        state.searchWindow = {timeUnits: preciseTimeUnits, table: null};
+    if (state.searchWindow?.timeUnits !== preciseTimeUnits || state.searchWindow.range !== searchRangeSeconds) {
+        state.searchWindow = {timeUnits: preciseTimeUnits, range: searchRangeSeconds, expanded: false};
     }
     const searchWindow = state.searchWindow;
-    if (searchWindow.range !== searchRangeSeconds) {
-        searchWindow.range = searchRangeSeconds;
-        searchWindow.expanded = false;
-    }
     const expanded = phase && !fallback && searchWindow.expanded;
     const rangeSeconds = expanded ? searchRangeSeconds + 1 : searchRangeSeconds;
     const ranges = computeSeedRange(preciseTimeUnits, offsetSeconds, rangeSeconds, threads);
@@ -1998,8 +1996,8 @@ async function runSearch({rawInput = ui.actionInput.value, seedOnly = false, man
         return;
     }
 
-    // Keep the current tactics visible during both manual and OCR rechecks.
-    const {table} = searchWindow;
+    // A timer restart or time edit resets the scan window, not the displayed tactics.
+    const table = state.tacticsTable;
     if (!table) clearOutputs();
     state.searchController = new AbortController();
     const {signal} = state.searchController;
@@ -2087,11 +2085,6 @@ async function runSearch({rawInput = ui.actionInput.value, seedOnly = false, man
         }
         if (signal.aborted || (battle && battle !== state.visionSearch)) return;
         const {totalFound, foundSeed, foundIndex, bestSpeed} = scan;
-        if (totalFound > 1 && table) {
-            // Shortening the input can make a previously unique seed ambiguous.
-            searchWindow.table = null;
-            clearOutputs();
-        }
         ui.seedElapsed.textContent = `${Math.max(1, Math.round(performance.now() - scanStart))} ms`;
         if (bestSpeed) ui.seedSpeed.textContent = formatSpeed(bestSpeed);
         if (!foundSeed || totalFound !== 1) {
@@ -2113,8 +2106,7 @@ async function runSearch({rawInput = ui.actionInput.value, seedOnly = false, man
         const matchType = advanced ? "advanced"
             : !phase ? "full" : distinctPhase ? "distinct" : referenceSeed === null ? "fixed" : "relative";
         setSeedState(phase ? `memoMatch_${matchType}` : "found", totalFound);
-        const sameTable = table?.seed === foundSeed;
-        const sameCompleteTable = sameTable && table.complete;
+        const sameCompleteTable = table?.seed === foundSeed && table.complete;
         if (!manual && battle && sameCompleteTable) return;
         const seed = BigInt(foundSeed);
         // 通常戦闘の結果でボス戦・初戦スライムの推定基準を上書きしない。
@@ -2130,15 +2122,13 @@ async function runSearch({rawInput = ui.actionInput.value, seedOnly = false, man
             && scan.matches.every(m => m.foundTurn > m.inputTurns);
         // A partial table stays visible but still needs the next observation.
         seedOnly = waitingForAction || (seedOnly && (!advanced || sameCompleteTable));
-        if (seedOnly && !sameTable) {
-            // Never label an old table with a newly identified seed.
-            searchWindow.table = null;
-            ui.dumpOutput.value = waitingForAction
-                ? (state.lang === "ja" ? "味方の行動確定待ち" : "Waiting for the hero's action") : "";
-        }
         // Keep the seed label paired with the displayed table until its replacement is ready.
-        const replacingTable = Boolean(table) && !seedOnly;
-        if (!replacingTable) setSeedValues(foundSeed, parsed, preciseTimeUnits);
+        if (!table) {
+            setSeedValues(foundSeed, parsed, preciseTimeUnits);
+            if (waitingForAction) {
+                ui.dumpOutput.value = state.lang === "ja" ? "味方の行動確定待ち" : "Waiting for the hero's action";
+            }
+        }
         appendLog(`${phase ? "estimated" : "found"} seed ${foundSeed}, phase ${Number(seedPhase32(seed)) / 32}`);
         // Persist before requesting tactics: that worker can fail or be interrupted.
         recordSeedMemo(seed, matchType, parsed, input, preciseTimeUnits, timerSample?.autoTimerInternalSec, battle);
@@ -2187,11 +2177,14 @@ async function runSearch({rawInput = ui.actionInput.value, seedOnly = false, man
             });
         }
 
-        if (battle && battle !== state.visionSearch) return;
+        // A new battle can also supersede a manual search with no OCR battle object.
+        if (signal.aborted || searchWindow !== state.searchWindow || (battle && battle !== state.visionSearch)) return;
         if (!searchResult.output?.trim()) throw new Error(searchResult.message || "empty tactics result");
-        if (replacingTable) setSeedValues(foundSeed, parsed, preciseTimeUnits);
+        const nextTable = displayedTable(branch, foundSeed, searchResult.output);
+        if (table && !nextTable) throw new Error(searchResult.output.trim());
+        if (table) setSeedValues(foundSeed, parsed, preciseTimeUnits);
         ui.dumpOutput.value = searchResult.output;
-        searchWindow.table = displayedTable(branch, foundSeed, searchResult.output);
+        state.tacticsTable = nextTable;
 
         logWorkerSpeed("searcher worker", searchResult);
 
