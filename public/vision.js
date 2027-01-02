@@ -988,8 +988,8 @@
     }
 
     function getDamageChannel(actionId) {
-        const damage = getActionDefinition(actionId)?.damage;
-        return damage === "total" ? 2 : damage ? 1 : 0;
+        const action = getActionDefinition(actionId);
+        return action?.damage === "total" ? 2 : action?.damage || action?.displayDamage ? 1 : 0;
     }
 
     function updateHistoryDamage(turn, slotIndex, damage) {

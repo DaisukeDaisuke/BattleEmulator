@@ -1013,7 +1013,8 @@ const VisionNew = (() => {
     const dragonSlash = n => `g${n}`;
     const miracleSlash = n => `q${n}`;
     const earlySkills = {54:miracleSlash, 56:'ac', 57:crackle, 58:woosh, 59:dragonSlash, 61:crack};
-    const boosts = {30:'b', 33:'u', 62:'at'};
+    // Bare h is a special medicine in these parsers, not a healing spell.
+    const boosts = {26:'heal', 27:'def', 30:'b', 33:'u', 36:'midheal', 62:'at'};
     const heal = n => `h${n}`;
     const medicinalHerb = n => `herb${n}`;
     const earlyInputs = {
@@ -1034,27 +1035,28 @@ const VisionNew = (() => {
             73:number, 74:'p', 75:number, 76:number, 77:number
         },
         bilyouma_new_arugo: {
-            1:number, 25:attack, 27:'def', 35:'', 40:'', 50:'h', 54:miracleSlash, 55:'d', 56:'ac', 57:crackle,
+            1:number, 25:attack, 26:'heal', 27:'def', 35:'', 40:'', 50:'h', 54:miracleSlash, 55:'d', 56:'ac', 57:crackle,
             69:number, 70:'b', 71:'r', 72:'a', 73:dragonSlash, 75:crack, 85:woosh
         },
         zilyadama_new_arugo: {
-            ...earlySkills, 1:number, 21:'', 25:attack, 27:'def', 50:'h', 73:'m', 74:'b', 75:number, 76:number, 77:number
+            ...earlySkills, 1:number, 21:'', 25:attack, 26:'heal', 27:'def', 50:'h', 73:'m', 74:'b', 75:number, 76:number, 77:number
         },
         nusisama1_v2_new_arugo: {
-            ...earlySkills, 1:number, 25:attack, 27:'def', 50:'h', 71:n=>`t${n}`, 72:n=>`n${n}`
+            ...earlySkills, 1:number, 25:attack, 26:'heal', 27:'def', 50:'h', 71:n=>`t${n}`, 72:n=>`n${n}`
         },
         isinobanninn: {
-            ...boosts, 1:number, 25:attack, 34:multi, 39:'t', 50:'h', 85:number, 86:number
+            // Barrier and Kabuff have no damage marker in this matcher.
+            ...boosts, 1:number, 25:attack, 34:multi, 39:'t', 49:'water', 50:'h', 83:'', 84:'', 85:number, 86:number
         },
         zuo_v2_new_arugo: {
-            ...boosts, 1:number, 22:'y', 25:attack, 34:multi, 50:'h', 55:'d',
+            ...boosts, 1:number, 22:'y', 25:attack, 34:multi, 49:'water', 50:'h', 55:'d',
             83:'a', 84:number, 85:'r', 86:number
         },
         anonn_new_arugo: {
-            ...boosts, 1:number, 21:'', 22:'y', 25:attack, 34:multi, 50:'h', 83:number, 84:'r', 85:number
+            ...boosts, 1:number, 21:'', 22:'y', 25:attack, 34:multi, 49:'water', 50:'h', 52:'gospel', 83:number, 84:'r', 85:number
         },
         silyarumana_new_arugo: {
-            ...boosts, 1:number, 21:'', 22:'y', 25:attack, 34:multi, 50:'h',
+            ...boosts, 1:number, 21:'', 22:'y', 25:attack, 34:multi, 49:'water', 50:'h', 52:'gospel',
             83:'m', 84:n=>`i ${n}`, 85:'t', 86:'d'
         },
         erusionn_new_arugo: {
@@ -1062,14 +1064,14 @@ const VisionNew = (() => {
         },
         gadonnko_new_arugo: {
             ...boosts, 1:number, 6:n=>`d${n}`, 17:'i', 21:'', 22:'y', 24:'', 25:attack, 28:'r',
-            32:'m', 37:'f', 50:'h', 83:n=>`t${n}`, 84:n=>`n${n}`, 85:number
+            32:'m', 34:multi, 37:'f', 50:'h', 83:n=>`t${n}`, 84:n=>`n${n}`, 85:number
         },
         gureinaru_new_arugo: {
             ...boosts, 1:number, 25:attack, 34:multi, 39:'t', 50:'h', 82:number, 83:number, 85:number, 162:number
         },
         goreonn_new_arugo: {
             ...boosts, 1:number, 6:n=>`d${n}`, 21:'', 25:attack, 32:'m', 34:multi, 37:'f',
-            39:'t', 50:'h', 86:n=>`t${n}`
+            39:'t', 44:n=>`swift${n}`, 49:'water', 50:'h', 86:n=>`t${n}`
         }
     };
     // Only chronological parsers need a token. Grouped input uses FLEE_ALLY (53) directly.
@@ -1165,13 +1167,17 @@ const VisionNew = (() => {
         variants.set(key, definition);
     }
     function getBoss(emulator) {
-        const variants = bosses.get(emulator?.branch);
+        // Both rematch engines take the same grouped spells. Keep a single
+        // scene candidate for automatic selection when neither is selected.
+        const variants = bosses.get(emulator?.branch) ??
+            (emulator?.branch === 'nusisama2_v2_new_arugo' ? bosses.get('nusisama2_new_arugo') : null);
         return variants?.get(emulator?.id) || variants?.get('') || null;
     }
     function emulatorForScene(scene, selected) {
         // Gyumei's floor changes the OCR thresholds only. Both fights use
         // the same rules and both WASM variants of gilyumei2_new_arugo.
         if (scene === battleThresholds.gilyumei1) scene = battleThresholds.gilyumei2;
+        if (scene === battleThresholds.goreonn2) scene = battleThresholds.goreonn;
         // Keep the selected variant (e.g. shield/no shield) when it fits.
         if (sceneForBranch(selected?.branch) === scene && getBoss(selected)) return selected;
         // The two native skeleton profiles are not browser search targets.
@@ -1219,12 +1225,21 @@ const VisionNew = (() => {
     const fullheal = [37, 'ベホマ', 'ベホマを'];
     const moreheal = [32, 'ベホイム', 'ベホイムを'];
     const mirror = [31, 'ミラーシールド', 'ミラーシールドを'];
-    const allyBoosts = [buff, psyche, herb, doubleUp, thrust];
-    const lateAlly = [...allyBoosts, fullheal, moreheal, mirror, [36,'ベホイミ','ベホイミを'],
-        [44,'しっぷうづき','しっぷうのごとく',true], [52,'ゴスペルソング','ゴスペルソングを'],
-        [22,'行動不能',/まだたちあがれない|こしをぬかしている/]];
+    // Match the cast, not the recovery amount or a spell power-up. は keeps
+    // ホイミ distinct from ベホイミ even in battles without Midheal.
+    const heroHeal = [26,'ホイミ','はホイミを'];
+    const heroMidheal = [36,'ベホイミ','ベホイミを'];
+    const allyBoosts = [buff, psyche, herb, doubleUp, thrust, heroMidheal, heroHeal];
+    const swift = [44,'しっぷうづき','しっぷうのごとく',true];
+    const magicWater = [49,'まほうのせいすい','まほうのせいすいを'];
+    const gospel = [52,'ゴスペルソング','ゴスペルソングを'];
+    const inactive = [22,'行動不能',/まだたちあがれない|こしをぬかしている/];
+    const middleAlly = [...allyBoosts, defend];
+    const lateAlly = [...allyBoosts, fullheal, moreheal, mirror, swift, gospel, inactive];
     const bossAlly = [...lateAlly, defend, [47,'けんじゃのせいすい','けんじゃのせいすいを'],
-        [48,'エルフののみぐすり','エルフののみぐすりを'], [49,'まほうのせいすい','まほうのせいすいを']];
+        [48,'エルフののみぐすり','エルフののみぐすりを'], magicWater];
+    const lateSoloAlly = [...bossAlly, [63,'バーハ',/(?<!フ)バーハを/],
+        [38,'大ぼうぎょ',/こうげきにそなえ身がまえている|大ぼうぎょ/]];
     const laugh = [15, 'ふてきな笑い', 'ふてきにわらっている'];
     const disruptive = [16, 'いてつくはどう', 'いてつくはどう'];
     const kafrizz = [9, 'メラゾーマ', 'メラゾーマを', true];
@@ -1719,42 +1734,43 @@ const VisionNew = (() => {
         [73,'マホトラ','マホトラを'], [74,'スカラ','スカラを'],
         [75,'いなずま','いなずまを',true], [76,'バギ','バギを',true],
         [77,'バギ（暴走）','バギがぼうそうした',true,{replaces:76}]
-    ], [...oldSkills, herb, defend, [1001,'メタル斬り','メタル斬り',true]]);
+    ], [...oldSkills, heroHeal, herb, defend, [1001,'メタル斬り','メタル斬り',true]]);
     registerTextBattle('nusisama1_v2_new_arugo', [1], [
         [1,'通常攻撃',/^ぬしさまのこうげさ[！!□]?$/,true],
         [71,'つなみ','つなみを',true], [72,'なぎはらい',/な[ぎざさ]はら/,true]
-    ], [...oldSkills, herb, defend, [25,'通常攻撃',/^あのこうげさ[！!□]?$/,true]]);
-    registerTextBattle('nusisama2_new_arugo', [2], [critical,
+    ], [...oldSkills, heroHeal, herb, defend, [25,'通常攻撃',/^あのこうげさ[！!□]?$/,true]]);
+    registerTextBattle('nusisama2_new_arugo', [2], [critical, mesmerized,
         [69,'つなみ','つなみを',true], [70,'なぎはらい','なぎはら',true]
-    ], bossAlly, true);
+    ], [...lateSoloAlly, [71,'フバーハ','フバーハを'],
+        [45,'一閃づき',/一閃づき|いっせんづき|ねらいすました突き/,true]], true);
     registerTextBattle('isinobanninn', [2], [enemyPsyche,
-        [83,'マジックバリア','マジックバリアを'], [85,'ふみつけ',/おおきな.で.{1,3}[つづ□]けてき[ただ]/,true],
+        [83,'マジックバリア','マジックバリアを'], [84,'スクルト','スクルトを'], [85,'ふみつけ',/おおきな.で.{1,3}[つづ□]けてき[ただ]/,true],
         [86,'じひびき','はげしくゆさぶった',true]
-    ], allyBoosts);
+    ], [...middleAlly, magicWater]);
     registerTextBattle('zuo_v2_new_arugo', [2], [
         [83,'あやしいひかり','あやしいひかりを'], [84,'もうどく弾','もうどく弾',true],
         [85,'糸','糸をからみつけ'], [86,'かまいたち','かまいたちを',true]
-    ], [...allyBoosts, [55,'特どくけしそう','特どくけしそうを'], [22,'行動不能','しめつけられてうごけない']]);
-    registerTextBattle('anonn_new_arugo', [1], [mesmerized, fireBreath, claws, [84,'おたけび','おたけびを']],
-        [...allyBoosts, [22,'行動不能','こしをぬかしている']]);
+    ], [...middleAlly, magicWater, [55,'特どくけしそう','特どくけしそうを'], [22,'行動不能','しめつけられてうごけない']]);
+    registerTextBattle('anonn_new_arugo', [1], [mesmerized, fireBreath, claws, [84,'おたけび',/お[ただ]けびを/]],
+        [...middleAlly, magicWater, gospel, inactive]);
     registerTextBattle('silyarumana_new_arugo', [2], [mesmerized,
         [83,'マジックバリア','マジックバリアを'], [84,'イオラ','イオラを',true],
         [85,'突風','突風を'], [86,'マヌーサ','マヌーサを']
-    ], [...allyBoosts, [22,'行動不能','まだたちあがれない']]);
+    ], [...middleAlly, magicWater, gospel, inactive]);
     registerTextBattle('erusionn_new_arugo', [2], [mesmerized, enemyPsyche,
         [80,'おうふくビンタ','おうふくビンタ','total',{allowSingle:true}], [81,'ドルクマ','ドルクマを',true],
         [82,'ヒャダルコ','ヒャダルコを',true]
-    ], allyBoosts);
+    ], middleAlly);
     registerTextBattle('gadonnko_new_arugo', [1], [mesmerized, critical,
         [17,'やけつくいき','やけつくいき'], [83,'ハートブレイク','ハートブレイクを',true],
         [84,'地面をゆらす','はげしくゆさぶった',true], [85,'シールドアタック',/身がまえつつこう[げけ]き|シールドアタック/,true]
-    ], [...allyBoosts, moreheal, fullheal, ...paralysis]);
+    ], [...middleAlly, moreheal, fullheal, inactive, ...paralysis]);
     registerTextBattle('gureinaru_new_arugo', [1], [fireBreath, claws,
         [82,'ひかりのほのお','光のほのお',true], [162,'いなずま','いなずまを',true]
-    ], allyBoosts);
+    ], middleAlly);
     registerTextBattle('goreonn_new_arugo', [1], [mesmerized, enemyPsyche, critical,
         [86,'鉄球','をふりまわした',true]
-    ], [...allyBoosts, fullheal, moreheal]);
+    ], [...middleAlly, fullheal, moreheal, swift, magicWater]);
 
     // Two escorts and two Gernick actions. The WASM input uses the three
     // enemy / ally / damage lists, including while a common move is pending.
@@ -1765,12 +1781,14 @@ const VisionNew = (() => {
         [185,'ぶきみなひかり',/ぶきみな(?:ひかり|閃光)/], [186,'メダパニ','メダパニを'],
         [194,'マホカンタ','マホカンタを']
     ], [...lateAlly, ...paralysis, [190,'混乱・金縛り','かなしばりにあってうごけない'],
-        [38,'大ぼうぎょ',/こうげきにそなえ身がまえている|大ぼうぎょ/], defend, [26,'ホイミ','ホイミを'],
+        [38,'大ぼうぎょ',/こうげきにそなえ身がまえている|大ぼうぎょ/], defend,
         [45,'一閃づき',/一閃づき|いっせんづき|あのねらいすました突き/], [69,'けものづき','けものづき'],
         [70,'きゅうしょづき','きゅうしょづき'], [71,'ザキ','ザキを'], [72,'ザラキ','ザラキを']
     ], true);
     const gernick = getBoss({branch:'gerunikku1_new_arugo'});
     gernick.groupBattle = true;
+    // Show the damage without adding a damage token to Gernick's grouped input.
+    for (const id of [45, 69, 70]) gernick.actions[id].displayDamage = true;
     const gernickTargets = [null, 'てっこうまじんA', 'ゲルニック将軍', 'てっこうまじんB'];
     for (const id of [71, 72]) gernick.actions[id].targetNames = gernickTargets;
     gernick.spellTargetFor = text => {
@@ -1787,13 +1805,11 @@ const VisionNew = (() => {
 
     registerTextBattle('ganasadai1_new_arugo', [1,2], [kafrizz, disruptive,
         [170,'光のタマ','光のタマ','total',{allowSingle:true}], [171,'しんくう波','しんくう波',true]
-    ], bossAlly, true);
+    ], lateSoloAlly, true);
     registerTextBattle('ganasadai2_new_arugo', [2], [kafrizz, disruptive, critical,
         [172,'はげしいほのお','はげしいほのお',true], [173,'スクルト','スクルトを'],
         [174,'マジックバリア','マジックバリアを']
-    ], bossAlly, true);
-    const lateSoloAlly = [...bossAlly, [26,'ホイミ','はホイミを'], [63,'バーハ','バーハを'],
-        [38,'大ぼうぎょ',/こうげきにそなえ身がまえている|大ぼうぎょ/]];
+    ], lateSoloAlly, true);
     registerTextBattle('gilyumei2_new_arugo', [2], [
         [64,'かえん斬り','かえん斬り',true], [65,'マヒャド斬り','マヒャド斬り',true],
         [66,'まじん斬り','まじんのごとく',true], [67,'斬り上げ','斬り上げ',true],
@@ -1818,7 +1834,7 @@ const VisionNew = (() => {
         [10,'こごえるふぶき','こごえるふぶき',true], [12,'あやしいひとみ',/ひとみがあやしくひかった|あやしいひとみ/],
         [17,'やけつくいき','やけつくいき'], laugh, [41,'めいそう','めいそう'],
         [42,'マダンテ',/マダンテ|まりょくをときはなった/,true], [43,'いのり',/いのりはじめた|いのりを/]
-    ], [...bossAlly, ...paralysis, [26,'ホイミ','はホイミを'],
+    ], [...bossAlly, ...paralysis,
         [35,'ねむり','ねむっている'], [38,'大ぼうぎょ',/こうげきにそなえ身がまえている|大ぼうぎょ/],
         [40,'眠り回復','目をさました'], [51,'死亡','しんでしまった'],
         [1001,'きゅうしょづき','きゅうしょづき',true,{historyOnly:true}]
@@ -1873,11 +1889,12 @@ const VisionNew = (() => {
     ];
     registerBoss('bilyouma_new_arugo', {
         bossName: '病魔パンデルム',
-        phrases: [...pandermCues.map(([cue]) => cue), 'ヒャドを', 'ヒャダルコを', 'バギをとなえた'],
+        phrases: [...pandermCues.map(([cue]) => cue), heroHeal[2], 'ヒャドを', 'ヒャダルコを', 'バギをとなえた'],
         turnActions: {enemyOdd:2, enemyEven:2, ally:1},
         actions: {
             1:  {names:{ja:'攻撃（病魔パンデルム）', en:'Attack (Ragin’ Contagion)'}, ally:false, damage:true},
             25: {names:{ja:'攻撃（あ）', en:'Attack (ally)'}, ally:true, damage:true},
+            26: {names:{ja:'ホイミ（あ）', en:'Heal (ally)'}, ally:true, damage:false},
             27: defendAction,
             35: {names:{ja:'ねむっている', en:'Asleep'}, ally:true, damage:false},
             40: {names:{ja:'眠り回復', en:'Wake up'}, ally:true, damage:false},
@@ -1903,6 +1920,7 @@ const VisionNew = (() => {
         if (str.includes('パンデルムの') && enemyHit[2].test(str)) return 1;
         if (defendCue.test(str)) return 27;
         if (str.startsWith('あは')) {
+            if (str.includes(heroHeal[2]) && !healPowerUp.test(str)) return heroHeal[0];
             if (str.includes('ヒャドを')) return 75;
             if (str.includes('ヒャダルコを')) return 57;
             if (str.includes('バギを')) return 85;
