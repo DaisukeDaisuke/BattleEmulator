@@ -2126,7 +2126,7 @@ async function runSearch({rawInput = ui.actionInput.value, seedOnly = false, man
         for (const {foundTurn, inputTurns} of scan.matches) {
             appendLog(`foundTurn=${foundTurn} inputTurns=${inputTurns}`);
         }
-        const waitingForAction = branch !== HAGURE_BRANCH && scan.matches.length > 0
+        const waitingForAction = scan.matches.length > 0
             && scan.matches.every(m => m.foundTurn > m.inputTurns);
         // A partial table stays visible but still needs the next observation.
         seedOnly = waitingForAction || (seedOnly && (!advanced || sameCompleteTable));
@@ -2144,8 +2144,8 @@ async function runSearch({rawInput = ui.actionInput.value, seedOnly = false, man
         recordSeedMemo(seed, matchType, parsed, input, preciseTimeUnits, timerSample?.autoTimerInternalSec, battle);
         if (seedOnly) return;
 
-        // These branches identify seeds without searching for tactics.
-        if (branch === SLIME_BRANCH || branch === HAGURE_BRANCH) {
+        // Slime identifies seeds without searching for tactics.
+        if (branch === SLIME_BRANCH) {
             const slime = branch === SLIME_BRANCH;
             ui.dumpOutput.value = state.lang === "ja"
                 ? `${slime ? "スライム" : "はぐれメタル"}戦はシード照合のみです。`
