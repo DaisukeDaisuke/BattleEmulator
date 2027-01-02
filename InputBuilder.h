@@ -30,7 +30,7 @@ public:
     static constexpr int TYPE_CHAIN_SWING = -15;
 
     static constexpr char PREFIX_SPECIAL_MEDICINE = 'h';
-    static constexpr char PREFIX_TYPE_MORE_HEAL = 'm';
+    static constexpr char PREFIX_TYPE_MORE_HEAL = 'M';
     static constexpr char PREFIX_TYPE_FULL_HEAL = 'f';
     static constexpr char PREFIX_PSYCHE_UP_ENEMY = 'p';
     static constexpr char PREFIX_BUFF_ALLY = 'b';
@@ -42,6 +42,7 @@ public:
 
 
     void push(int damage, char prefix);
+    void pushAlly(int action, int value = 0) { inputs.push_back({value, {action}}); }
 
     std::vector<ResultStructure> makeStructure();
     void clear();

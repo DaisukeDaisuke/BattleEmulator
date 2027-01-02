@@ -1,4 +1,6 @@
 #include <cassert>
+#include <charconv>
+#include <string_view>
 #include <algorithm>
 #include <iostream>
 #include <cstring>
@@ -398,6 +400,29 @@ namespace {
         if (!sources.separate(argc, argv)) return false;
         // 4番目以降の引数を `push()` に入れる
         for(int i = 4; i < argc; ++i){
+            if (isMatchStrWithTrim(argv[i], "heal") || isMatchStrWithTrim(argv[i], "midheal")) {
+                const int action = isMatchStrWithTrim(argv[i], "heal") ? BattleEmulator::HEAL : BattleEmulator::MIDHEAL;
+                builder.pushAlly(action, -action); // Cast marker, not a damage amount.
+                continue;
+            }
+            if (isMatchStrWithTrim(argv[i], "def")) {
+                builder.pushAlly(BattleEmulator::DEFENCE);
+                continue;
+            }
+            if (isMatchStrWithTrim(argv[i], "water")) {
+                builder.pushAlly(BattleEmulator::MAGIC_WATER);
+                continue;
+            }
+            const std::string_view token(argv[i]);
+            if (token.substr(0, 5) == "swift") {
+                uint16_t amount = 0;
+                const auto end = token.data() + token.size();
+                const auto parsed = std::from_chars(token.data() + 5, end, amount);
+                if (parsed.ec != std::errc{} || parsed.ptr != end) return false;
+                builder.push(InputBuilder::TYPE_ATTACK_ALLY, 'j');
+                builder.pushAlly(BattleEmulator::MERCURIAL_THRUST, amount);
+                continue;
+            }
             if (isMatchStrWithTrim(argv[i], "u")) {
                 builder.push(0, 'u'); // すてみ
                 continue;

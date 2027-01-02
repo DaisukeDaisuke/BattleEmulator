@@ -727,6 +727,7 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
 								}
 							}
 						} else if (mode != -1 && mode != -2) {
+							if ((action == HEAL || action == MIDHEAL) && damages[exCounter++] != -action) return false;
 							if (action == FULLHEAL) {
 								if (damages[exCounter++] != InputBuilder::TYPE_FULLHEAL) {
 									return false;
@@ -771,7 +772,7 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
 									startTurn = counterJ;
 									return true;
 								}
-							} else if (action == ATTACK_ALLY || action == MIRACLE_SLASH) {
+							} else if (action == ATTACK_ALLY || action == MIRACLE_SLASH || action == MERCURIAL_THRUST) {
 								if (damages[exCounter] == -1) {
 									startTurn = counterJ;
 									return true;
