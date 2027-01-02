@@ -34,6 +34,9 @@ public:
 
 
     void push(int damage, char prefix);
+    void pushActionOnly(int action) { inputs.push_back({0, {action}, true}); }
+    // Keep the cast in chronological order without consuming a damage value.
+    void pushHeal(int action) { inputs.push_back({-action, {action}}); }
     void clear();
 
     std::vector<ResultStructure> makeStructure();

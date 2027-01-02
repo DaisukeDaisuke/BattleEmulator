@@ -403,6 +403,22 @@ namespace {
         if (!sources.separate(argc, argv)) return false;
         // 4番目以降の引数を `push()` に入れる
         for (int i = 4; i < argc; ++i) {
+            if (isMatchStrWithTrim(argv[i], "heal") || isMatchStrWithTrim(argv[i], "midheal")) {
+                builder.pushHeal(isMatchStrWithTrim(argv[i], "heal") ? BattleEmulator::HEAL : BattleEmulator::MIDHEAL);
+                continue;
+            }
+            if (isMatchStrWithTrim(argv[i], "def")) {
+                builder.pushActionOnly(BattleEmulator::DEFENCE);
+                continue;
+            }
+            if (isMatchStrWithTrim(argv[i], "water")) {
+                builder.pushActionOnly(BattleEmulator::MAGIC_WATER);
+                continue;
+            }
+            if (isMatchStrWithTrim(argv[i], "gospel")) {
+                builder.pushActionOnly(BattleEmulator::GOSPEL_SONG);
+                continue;
+            }
             if (isMatchStrWithTrim(argv[i], "u")) {
                 builder.push(0, 'u'); // すてみ
                 continue;

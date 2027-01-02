@@ -20,9 +20,9 @@ void InputBuilder::push(int damage, const char prefix) {
     entry.damage = damage;
 
     if (prefix == 'u' && damage == 0) {
-        entry.candidates.push_back(BattleEmulator::DOUBLE_UP);
+        return pushActionOnly(BattleEmulator::DOUBLE_UP);
     } else if (prefix == 'x' && damage == 0) {
-        entry.candidates.push_back(BattleEmulator::FLEE_ALLY);
+        return pushActionOnly(BattleEmulator::FLEE_ALLY);
     } else if (prefix == 'a' && damage >= 0) {
         entry.candidates.push_back(BattleEmulator::ATTACK_ALLY);
     } else if (prefix == PREFIX_BUFF_ALLY) {
@@ -99,18 +99,15 @@ void InputBuilder::generateCombinations(size_t index, ResultStructure current, s
     }
 
 
-    // 逃げるは味方の行動枠だけを消費する。回避の 0 とは区別する。
-    const auto &candidates = inputs[index].candidates;
-    if (candidates.size() == 1 && (candidates.front() == BattleEmulator::FLEE_ALLY ||
-                                   candidates.front() == BattleEmulator::DOUBLE_UP)) {
-        current.Aactions[current.AactionsCounter++] = candidates.front();
+    const InputEntry &entry = inputs[index];
+    if (entry.actionOnly) {
+        current.Aactions[current.AactionsCounter++] = entry.candidates.front();
         return generateCombinations(index + 1, current, results);
     }
 
     // 入力の順番情報を保持するため、各入力のダメージを1度だけ追加
-    current.AII_damage[current.AII_damageCounter++] = inputs[index].damage;
+    current.AII_damage[current.AII_damageCounter++] = entry.damage;
 
-    const InputEntry &entry = inputs[index];
     for (int candidate: entry.candidates) {
         ResultStructure next = current; // 既にAII_damageが追加済み
         if (candidate == BattleEmulator::ATTACK_ENEMY || candidate == BattleEmulator::PSYCHE_UP || candidate ==
