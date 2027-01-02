@@ -1311,7 +1311,8 @@ const VisionNew = (() => {
                     // Both OCR readings must share one key while the message is on screen.
                     if (/からだが[つづ]いてゆかず/.test(text)) return 191;
                 }
-                text = stripAllyPrefixNoise(text);
+                // A transient dakuten during one claw animation must keep the same action key.
+                text = stripAllyPrefixNoise(text).replace('するどいヅメ', 'するどいツメ');
                 const rules = /^あ[はの]/.test(text) || text.includes(failedFlee) ? allyRules : enemyRules;
                 for (const [id, , cue] of rules) {
                     if (typeof cue === 'string' ? text.includes(cue) : cue.test(text)) return id;
@@ -1324,13 +1325,23 @@ const VisionNew = (() => {
                     return;
                 }
                 if (branch === 'gerunikku1_new_arugo') {
-                    const gone = new Set();
+                    const gone = new Map();
                     let confused = false;
                     register(text => {
                         // The general can fall before either escort. Zaki and
                         // Zaraki announce a kill differently from physical hits.
                         const kill = /^(ゲルニック将軍|てっこうまじん[ＡＢAB])(?:をたおした|のいきのねをとめた)/.exec(text);
-                        if (kill) gone.add(kill[1].normalize('NFKC'));
+                        if (kill) {
+                            const name = kill[1].normalize('NFKC');
+                            if (!gone.has(name)) {
+                                // The result can arrive after the UI has advanced to the next turn.
+                                const history = getBattleState?.().history ?? [];
+                                const turn = history.at(-1)?.turn ?? 1;
+                                const acted = history.filter(e => e.turn === turn && !actions[e.actionId].ally &&
+                                    e.detail?.normalize('NFKC').startsWith(name)).length;
+                                gone.set(name, {turn, acted, slots:name === bossName ? 2 : 1});
+                            }
+                        }
                         // An instant kill has no damage line, even when an escort covers.
                         if (kill && text.includes('のいきのねをとめた') && getBattleState?.().history.at(-1)?.actionId === 70) guard();
                         if (gone.size === 3) finishBattle();
@@ -1340,7 +1351,16 @@ const VisionNew = (() => {
                         submit(confused && id === 53 ? 192 : id);
                         confused = false;
                     });
-                    return;
+                    return {
+                        enemyActionsForTurn(turn) {
+                            let count = turns[0];
+                            for (const dead of gone.values()) {
+                                if (turn === dead.turn) count -= dead.slots - dead.acted;
+                                else if (turn > dead.turn) count -= dead.slots;
+                            }
+                            return count;
+                        }
+                    };
                 }
                 register(text => {
                     // A cast interrupted by マホトラ has no numeric damage line.
