@@ -16,10 +16,32 @@ public:
         PSYCHE_UP_ALLY = 62, INSULATE = 63, FUBAAHA = 71,
         MAX_COMMON_ACTION_ID = SCORCH
     };
-    static constexpr int SpearATK = 326;
+    // Same packed menu commands as nusisama2_v2. Unflagged spear skills
+    // request the spear; all other unflagged commands keep the current weapon.
+    static constexpr int ACTION_BARE_HANDS = 1 << 16;
+    static constexpr int ACTION_SPEAR = 1 << 17;
+    static constexpr int ACTION_GANANN = 1 << 18;
+    static constexpr int ACTION_UMINARI = 1 << 19;
+    static constexpr int ACTION_WEAPON_MASK = ACTION_BARE_HANDS | ACTION_SPEAR | ACTION_GANANN | ACTION_UMINARI;
+    static constexpr int BareATK = 181, UminariATK = 206, SpearATK = 326, GanannATK = 251;
+    static constexpr int requestedAttack(int command, int current) {
+        const int id = command & 0xffff;
+        const bool spear = id == MULTITHRUST || id == MERCURIAL_THRUST || id == THUNDER_THRUST;
+        const int gear = command & ~0xffff;
+        if (spear && gear && gear != ACTION_SPEAR) return -1;
+        switch (gear) {
+            case 0: return spear ? SpearATK : current;
+            case ACTION_BARE_HANDS: return BareATK;
+            case ACTION_SPEAR: return SpearATK;
+            case ACTION_GANANN: return GanannATK;
+            case ACTION_UMINARI: return UminariATK;
+            default: return -1;
+        }
+    }
     static constexpr int MaxTurns = 60;
     static constexpr bool enemy(int id) { return id <= INACTIVE_ENEMY || id >= KABOOM; }
     static constexpr bool damaging(int id) {
+        id &= 0xffff;
         return enemy(id) ? id != DISRUPTIVE_WAVE && id != INACTIVE_ENEMY
                          : id == ATTACK_ALLY || id == MULTITHRUST ||
                            id == MERCURIAL_THRUST || id == THUNDER_THRUST;

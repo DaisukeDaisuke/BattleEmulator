@@ -85,7 +85,7 @@ bool matches(uint64_t seed) {
             const int id = turn.actions[i];
             if (Engine::enemy(id)) {
                 if (enemy == input.enemyCount || input.enemy[enemy++] != id) return false;
-            } else if (hero == input.heroCount || input.hero[hero++] != id) return false;
+            } else if (hero == input.heroCount || (input.hero[hero++] & 0xffff) != id) return false;
             if (!Engine::damaging(id)) continue;
             if (amount == input.amountCount || !damage_source::matches(
                     input.amounts[amount++], turn.damages[i], id, Engine::enemy(id))) return false;
@@ -124,7 +124,7 @@ EMSCRIPTEN_KEEPALIVE uint64_t wasm_bruteforce_range(int, uint64_t begin, uint64_
     return hits == 1 ? match : 0;
 }
 EMSCRIPTEN_KEEPALIVE const char *wasm_search_dump(int, uint64_t seed, int, int) {
-    const auto result = BaramosSearch::Run(copiedPlayers, seed, input.hero, input.heroCount);
+    const auto result = BaramosSearch::SearchRequest(copiedPlayers, seed, input.hero, input.heroCount);
     std::ostringstream out;
     if (!result.replayVerified) out << "SearchRequest failed: no verified win within budget\n";
     else {
@@ -150,6 +150,10 @@ EMSCRIPTEN_KEEPALIVE const char *wasm_search_dump(int, uint64_t seed, int, int) 
 }
 
 int main(int argc, char **argv) {
+#ifdef DEBUG3
+    BaramosSearch::Benchmark(copiedPlayers);
+    return 0;
+#endif
     if (argc != 4 || !wasm_prepare_input(argv[3])) {
         std::cerr << "barabosu lo hi 'enemy-hero-damage[-source-]'\n";
         return 2;

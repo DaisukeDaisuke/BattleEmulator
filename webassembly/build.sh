@@ -18,7 +18,7 @@ gen=$(mktemp -d /tmp/barabosu-wasm.XXXXXX)
 trap 'rm -rf "$gen"' EXIT
 cp -r camera "$gen/"
 node "$gen/camera/build_freecam_fast_generated.mjs"
-emcc main.cpp lcg.cpp BattleEmulator.cpp BaramosSearch.cpp HeroActions.cpp EnemyActions.cpp camera.cpp debug.cpp \
+em++ main.cpp lcg.cpp BattleEmulator.cpp BaramosSearch.cpp HeroActions.cpp EnemyActions.cpp camera.cpp debug.cpp \
   -I"$gen/camera" -DBARAMOS=1 -std=c++20 -ffp-contract=off -O3 \
   -sALLOW_MEMORY_GROWTH=1 -sENVIRONMENT=worker,web -sWASM_BIGINT=1 -sINVOKE_RUN=0 \
   -sFILESYSTEM=0 -sWASM_ASYNC_COMPILATION=0 -sSINGLE_FILE=1 -sSTACK_SIZE=512000 \

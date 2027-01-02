@@ -917,6 +917,13 @@ void baramos::playCamera(int *position, const BattleResult &turn, Player *player
             actor.goalNode = dq9::freecam::detail::kInvalidPresentationNode;
         }
     }
+    const int atk = players[0].defaultATK;
+    const auto weapon = atk == BattleEmulator::BareATK ? dq9::freecam::fast::kNoEquipmentItemId :
+                        atk == BattleEmulator::UminariATK ? 20408 :
+                        atk == BattleEmulator::GanannATK ? 20412 : kInitialActors[0].membershipKeyB;
+    const bool equipped = dq9::freecam::fast::SetPlayerMembershipProfileFromEquipment(
+        0, kInitialActors[0].membershipKeyA, weapon);
+    assert(equipped);
     camera::Main(position, actions, actors.data(), targets.data(), nullptr, nullptr,
                  count, state, false, false, trace, turn.reflected.data());
     camera::UnbindRuntimeState();

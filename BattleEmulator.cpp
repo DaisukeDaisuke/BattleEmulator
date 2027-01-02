@@ -12,7 +12,8 @@ void baramos::updateStats(Player &hero) {
 }
 
 int B::cost(int id) {
-    switch (id) {
+    if (requestedAttack(id, SpearATK) < 0) return -1;
+    switch (id & 0xffff) {
         case ATTACK_ALLY: case DEFENCE: case DOUBLE_UP: case PSYCHE_UP_ALLY:
         case MERCURIAL_THRUST: case GOSPEL_SONG: return 0;
         case HEAL: return 2;
@@ -25,9 +26,9 @@ int B::cost(int id) {
 }
 
 bool B::legal(const Player &hero, int id) {
-    if (id == GOSPEL_SONG)
-        return hero.specialCharge && !hero.dirtySpecialCharge && hero.specialChargeTurn > 0;
     const int mp = cost(id);
+    if ((id & 0xffff) == GOSPEL_SONG)
+        return mp >= 0 && hero.specialCharge && !hero.dirtySpecialCharge && hero.specialChargeTurn > 0;
     return mp >= 0 && hero.mp >= mp;
 }
 
@@ -80,6 +81,13 @@ bool healing(int id) {
 BattleResult B::resolve(Player *players, int *position, int command) {
     Player &hero = players[0], &boss = players[1];
     BattleResult turn;
+    const int weapon = requestedAttack(command, hero.defaultATK);
+    if (weapon < 0) return turn;
+    if (weapon != hero.defaultATK) {
+        hero.defaultATK = weapon;
+        baramos::updateStats(hero);
+    }
+    command &= 0xffff;
     if (hero.dirtySpecialCharge || --hero.specialChargeTurn < 0) hero.specialCharge = false;
     hero.dirtySpecialCharge = false;
     hero.defence = command == DEFENDING_CHAMPION ? 0.1 : command == DEFENCE ? 0.5 : 1.0;

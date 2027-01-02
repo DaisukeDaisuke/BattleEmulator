@@ -24,20 +24,40 @@ float tension(int amount, int level) {
     return amount * factors[level] + 6 * level;
 }
 
-int boosted(int *position, int amount, int level, bool critical, bool normalAttack = false) {
+int boosted(int *position, int amount, int level, bool critical, int normalAttack = 0) {
     const float value = tension(amount, level);
     if (!critical) return int(value);
     const float criticalValue = normalAttack
-        ? B::SpearATK * lcg::floatRand<95, 105, 100>(position)
+        ? normalAttack * lcg::floatRand<95, 105, 100>(position)
         : amount * lcg::floatRand<15, 20, 10>(position);
     return int(std::max(value * 1.2f, criticalValue));
 }
 
-int spearAttack(int id, int *position, Player &hero, const Player &boss) {
+// Weapon-dependent paths of the physical roll (0207564c).
+int physicalRoll(int *position, int attack, int defence) {
+    const int base = 2 * attack - defence;
+    if (base <= 0) return 0;
+    if (base <= attack / 4) return int(lcg::floatRand(position, 0.0f, attack / 16.0f));
+    const auto rolls = lcg::attackRolls(position);
+    return random_scale::attackDamage(float(base), rolls.spreadUnit, rolls.attack);
+}
+
+void drainMp(int *position, Player &hero, Player &boss, int damage) {
+    if (hero.mp == hero.maxMp || (hero.defaultATK != B::UminariATK && hero.defaultATK != B::GanannATK)) return;
+    const float rate = hero.defaultATK == B::UminariATK ? 5.0f : 7.5f;
+    const int roll = lcg::getPercent<2>(position);
+    const float amount = lcg::floatRand(position, 0.0f, damage * (rate / 100.0f));
+    const int drained = int(std::min({float(boss.mp), rate, 1.0f + roll + amount}));
+    boss.mp -= drained;
+    hero.mp = std::min(hero.maxMp, hero.mp + drained);
+}
+
+int spearAttack(int id, int *position, Player &hero, Player &boss) {
     const bool multi = id == B::MULTITHRUST;
     const int hits = multi ? 3 + lcg::getPercent<2>(position) : 1;
     *position += multi ? 1 + hits : 2; // action record, then random targets
-    constexpr auto attackCrit = random_scale::threshold(500, 10000);
+    const auto attackCrit = hero.defaultATK == B::SpearATK ? random_scale::threshold(500, 10000)
+                                                         : random_scale::threshold(200, 10000);
     constexpr auto thrustCrit = random_scale::threshold(250, 10000);
     constexpr auto threeHitCrit = random_scale::threshold(250 / 3, 10000);
     constexpr auto fourHitCrit = random_scale::threshold(250 / 4, 10000);
@@ -59,19 +79,19 @@ int spearAttack(int id, int *position, Player &hero, const Player &boss) {
             ++*position; // 021ec6f8
             critical = uint32_t(lcg::getTop32(position)) < critThreshold;
             *position += 3; // evade, shield and 02157f58 (no evasion for Baramos)
-            const auto rolls = lcg::attackRolls(position);
-            int base = random_scale::attackDamage(float(2 * hero.atk - boss.def), rolls.spreadUnit, rolls.attack);
+            int base = physicalRoll(position, hero.atk, boss.def);
             if (multi) base /= 2;
             if (id == B::MERCURIAL_THRUST) base = base * 3 / 4;
-            damage = boosted(position, base, level, critical, id == B::ATTACK_ALLY);
+            damage = boosted(position, base, level, critical, id == B::ATTACK_ALLY ? hero.defaultATK : 0);
         }
         anyCritical |= critical;
-        *position += 2; // wake-up check, 021e54fc
         const int before = boss.hp - total;
         total += damage;
         const int after = boss.hp - total;
-        if (after <= 0) return total;
         checkHpThreshold(position, boss, before, after);
+        if (damage && id == B::ATTACK_ALLY) drainMp(position, hero, boss, damage);
+        if (damage) *position += 2; // wake-up check, 021e54fc
+        if (after <= 0) return total;
     }
     if (anyCritical) rageRolls(position, boss);
     rollCharge(position, hero);
@@ -105,11 +125,10 @@ int healSpell(int id, int *position, Player &hero, const Player &boss) {
 // can the spear's discarded roll use the low-damage path (020756e4).
 void selfRolls(int id, int *position, const Player &hero) {
     *position += 5; // action record, 021ec6f8, critical, 02157f58
-    const int attack = id == B::GOSPEL_SONG ? hero.atk : B::SpearATK;
+    const int attack = id == B::GOSPEL_SONG ? hero.atk : hero.defaultATK;
     bool nonzero = true;
     if (2 * attack - hero.def <= attack / 4) {
-        nonzero = int(lcg::floatRand(position, 0.0f, attack / 16.0f)) != 0;
-        if (!nonzero) nonzero = lcg::getPercent<2>(position) != 0;
+        nonzero = physicalRoll(position, attack, hero.def) != 0 || lcg::getPercent<2>(position) != 0;
     } else {
         *position += 2;
     }
@@ -120,7 +139,7 @@ void selfRolls(int id, int *position, const Player &hero) {
 
 int heroAction(int id, int *position, Player *players) {
     Player &hero = players[0];
-    const Player &boss = players[1];
+    Player &boss = players[1];
     if (id != B::DEFENDING_CHAMPION) hero.mp -= B::cost(id);
     if (B::damaging(id)) return spearAttack(id, position, hero, boss);
     if (id == B::HEAL || id == B::MIDHEAL || id == B::MORE_HEAL)
