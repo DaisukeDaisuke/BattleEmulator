@@ -28,7 +28,7 @@ uint64_t lcg::lcg_advance(uint64_t seed, uint64_t delta) {
 }
 
 void lcg::GenerateifNeed(int need) {
-    assert(now_seed != 0);
+    // Zero is a valid initial seed, including for lazy branch replay.
     assert(need != 0);
 
     // init_mode=false ではキャッシュ運用自体をしない

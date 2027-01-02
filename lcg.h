@@ -80,6 +80,13 @@ private:
 public:
     static void init(uint64_t seed, bool init = false);
 
+    // A camera fork can revisit an earlier draw. Cache only the part of the
+    // sequence actually reached, not the full search table for every seed.
+    static void initLazy(uint64_t seed) {
+        init(seed);
+        init_mode = true;
+    }
+
     static int getPercent(int *position, int max);
 
     template<int Max>

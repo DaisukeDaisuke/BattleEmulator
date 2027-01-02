@@ -1,10 +1,18 @@
 # バラモス Lv1 — barabosu_new_arugo
 
-日本版 `バラモス.dst` の1対1専用。初期値は主人公 HP312/314・MP155/171・攻326・守298・速196（槍20513固定）、バラモス種族502 HP6500・攻400・守400・速200。
+日本版 `バラモス.dst` の1対1専用。初期値は主人公 HP312/314・MP155/171・攻326・守298・速196（初期装備は槍20513）、バラモス種族502 HP6500・攻400・守400・速200。
 
 - `BattleEmulator.cpp` は行動選択と実行順、`HeroActions.cpp` / `EnemyActions.cpp` は技本体。ぬしさま2等の技を移植し、行動ごとの共通処理をまとめた。
 - `camera.cpp` と `camera/` はゲルニック1のフルカメラを2人の初期配置・装備・行動IDに対応させたもの。照合と探索で同じ状態遷移を使う。
 - `main.cpp` は Frontend のグループ入力 `敵ID列-味方ID列-表示ダメージ列-ダメージ元ID列-` を受け付ける。ダメージ元は省略可。`BaramosSearch.cpp` は制限時間内に探索し、初期状態から再生して勝利した手順のみを返す。
+
+## カメラ分岐と手順表
+
+総当たりと探索はゲルニックと同じく、未確定の `row+4` を実際に読んだときだけカメラ直前から候補を再生する。観測に合う履歴を残し、同一状態は統合する。同じ Seed の複数履歴は1件として数える。現在の1対1では自分対象は即終了し、対象本人も移動判定から外れるため、通常は未確定行を読む第三者がいない。
+
+`dumpTable` は入力済みターンを省く。`equip` は持ち替え先、`aAct` / `eAct1,2` は自分 / 敵の技、`aD` / `eD1,2` は各技のダメージ（`+` は実回復量）。`ahp` / `ehp` / `amp` はターン終了時の自HP / 敵HP / 自MP、`ini=yes` は自分が先攻。`ATT` / `DET` / `MMT` / `BHT` / `Sct` は攻撃・守備・ミラーシールド・ブレス耐性・必殺の残りターンを示す。
+
+複数履歴が残ったときは、どの履歴でも実行できて生存する手だけを選ぶ。結果が区別できる最初のターンは「共通手」と観測候補を表示する。勝利手順は候補 `[1]` に沿ったもので、未確定の続きは表示しない。実測した行動・ダメージを追加入力して再探索する。最後まで分岐しない場合だけ `SEARCH_STATUS complete` を出す。
 
 ## コマンド
 
@@ -14,7 +22,7 @@ cmake --build /tmp/baramos-native -j 4
 /tmp/baramos-native/barabosu 0x21f58a0000 0x21f58a9000 '9 72 1-31 30-56 135 124-9 72 1-'
 ```
 
-範囲は下限を含み上限を含まない。Emscripten では `bash webassembly/build.sh --output /tmp/baramos-web`。このブランチの `webassembly/baramos-ocr.js` を Frontend の `vision_new.js` の後、`vision.js` の前に読み込む。Frontend ブランチ自体の変更は不要。自動テスト君では同じファイルを自動登録する。
+範囲は下限を含み上限を含まない。Emscripten では `bash webassembly/build.sh --output /tmp/baramos-web`。このブランチの `webassembly/baramos-ocr.js` を Frontend の `vision_new.js` の後、`vision.js` の前に読み込む。共通手の後の再探索には `public/app.js` の `displayedTable` が `barabosu_new_arugo` に対応した Frontend を使う。自動テスト君では同じファイルを自動登録する。
 
 ```sh
 cd ~/dqix-battleemulator-debug

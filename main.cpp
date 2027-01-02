@@ -20,13 +20,7 @@ const Player copiedPlayers[2] = {
     {6500, 6500, 400, 400, 400, 400, 200, 0, 255, 255}
 };
 
-struct Input {
-    int enemy[2 * Engine::MaxTurns]{};
-    int hero[Engine::MaxTurns]{};
-    int amounts[3 * Engine::MaxTurns]{};
-    int enemyCount = 0, heroCount = 0, amountCount = 0;
-};
-Input input;
+BaramosInput input;
 auto &aActions5 = input.hero; // native Frontend adapter
 std::string wasmLastError, dump;
 uint64_t turnsProcessed = 0;
@@ -68,36 +62,127 @@ bool parse(std::string text) {
     return input.heroCount + input.enemyCount > 0 && input.amountCount == expected;
 }
 
-bool matches(uint64_t seed) {
-    // Streaming mode does not precompute a search-length sequence for every
-    // seed. Most candidates are rejected before the very first camera update.
-    lcg::init(seed);
-    Player players[] = {copiedPlayers[0], copiedPlayers[1]};
-    uint64_t cameraState = 0;
-    int pos = 1, enemy = 0, hero = 0, amount = 0;
-    for (int t = 0; t < Engine::MaxTurns; ++t) {
-        ++turnsProcessed;
-        // Enemy-first KO can end the capture with no hero announcement.
-        const int command = hero < input.heroCount ? input.hero[hero] : Engine::ATTACK_ALLY;
-        if (!Engine::legal(players[0], command)) return false;
-        const auto turn = Engine::resolve(players, &pos, command);
-        for (int i = 0; i < turn.position; ++i) {
-            const int id = turn.actions[i];
-            if (Engine::enemy(id)) {
-                if (enemy == input.enemyCount || input.enemy[enemy++] != id) return false;
-            } else if (hero == input.heroCount || (input.hero[hero++] & 0xffff) != id) return false;
-            if (!Engine::damaging(id)) continue;
-            if (amount == input.amountCount || !damage_source::matches(
-                    input.amounts[amount++], turn.damages[i], id, Engine::enemy(id))) return false;
-        }
-        if (hero == input.heroCount && enemy == input.enemyCount) {
-            foundTurn = t + 1;
-            return amount == input.amountCount;
-        }
-        if (!players[0].hp || !players[1].hp) return false;
-        Engine::finish(players, &pos, &cameraState, turn);
+const char *getActionName(int packed) {
+    switch (packed & 0xffff) {
+        case Engine::ATTACK_ALLY:
+        case Engine::ATTACK_ENEMY: return "通常攻撃";
+        case Engine::CRITICAL_ATTACK: return "痛恨の一撃";
+        case Engine::MERA_ZOMA: return "メラゾーマ";
+        case Engine::DISRUPTIVE_WAVE: return "いてつくはどう";
+        case Engine::INACTIVE_ENEMY: return "みとれ";
+        case Engine::KABOOM: return "イオナズン";
+        case Engine::SCORCH: return "しゃくねつ";
+        case Engine::HEAL: return "ホイミ";
+        case Engine::DEFENCE: return "ぼうぎょ";
+        case Engine::BUFF: return "スカラ";
+        case Engine::MAGIC_MIRROR: return "ミラーシールド";
+        case Engine::MORE_HEAL: return "ベホイム";
+        case Engine::DOUBLE_UP: return "すてみ";
+        case Engine::MULTITHRUST: return "さみだれづき";
+        case Engine::MIDHEAL: return "ベホイミ";
+        case Engine::FULLHEAL: return "ベホマ";
+        case Engine::DEFENDING_CHAMPION: return "大ぼうぎょ";
+        case Engine::MERCURIAL_THRUST: return "しっぷうづき";
+        case Engine::THUNDER_THRUST: return "一閃づき";
+        case Engine::GOSPEL_SONG: return "ゴスペルソング";
+        case Engine::PSYCHE_UP_ALLY: return "ためる";
+        case Engine::INSULATE: return "バーハ";
+        case Engine::FUBAAHA: return "フバーハ";
+        default: return "不明";
     }
-    return false;
+}
+
+const char *weaponName(int attack) {
+    switch (attack) {
+        case Engine::SpearATK: return "槍";
+        case Engine::BareATK: return "素手";
+        case Engine::GanannATK: return "ガナンのおうしゃく";
+        case Engine::UminariATK: return "うみなりの杖";
+        default: return "不明";
+    }
+}
+
+// setw counts UTF-8 bytes. Our labels contain only ASCII and full-width
+// Japanese characters, so each three-byte character needs one extra byte.
+void label(std::ostream &out, int width, std::string_view text) {
+    for (unsigned char c : text) if (c >= 0xe0) ++width;
+    out << std::setw(width) << text;
+}
+
+std::string amount(const BaramosRow &row, int i, int startingHp) {
+    const auto &turn = row.turn;
+    if (Engine::damaging(turn.actions[i])) return std::to_string(turn.damages[i]);
+    if (!turn.damages[i]) return "";
+    // One hero action per turn. Show actual HP restored, not Fullheal's 999.
+    int healed = row.hp - startingHp;
+    for (int j = 0; j < turn.position; ++j)
+        if (Engine::enemy(turn.actions[j]) && !turn.reflected[j]) healed += turn.damages[j];
+    return "+" + std::to_string(healed);
+}
+
+int startingHp(const BaramosResult &result, int t) {
+    return t ? result.rows[t-1].hp : copiedPlayers[0].hp;
+}
+
+void dumpRows(std::ostream &out, const BaramosResult &result, int limit) {
+    if (limit <= result.prefixLength) return;
+    out << std::left << std::setw(6) << "turn" << std::setw(20) << "equip" << std::setw(24) << "aAct"
+        << std::setw(18) << "eAct1" << std::setw(18) << "eAct2";
+    for (auto title : {"aD", "eD1", "eD2", "ahp", "ehp", "amp", "ini", "ATT", "DET", "MMT", "BHT", "Sct"})
+        out << std::setw(6) << title;
+    out << '\n' << std::string(158, '-') << '\n';
+    for (int t = result.prefixLength; t < limit; ++t) {
+        const auto &row = result.rows[t];
+        const auto &turn = row.turn;
+        std::string enemy[2], damage[2], heroDamage;
+        int count = 0;
+        for (int i = 0; i < turn.position; ++i) {
+            if (Engine::enemy(turn.actions[i])) {
+                enemy[count] = getActionName(turn.actions[i]);
+                if (turn.reflected[i]) enemy[count] += "(反射)";
+                damage[count++] = amount(row, i, startingHp(result, t));
+            } else heroDamage = amount(row, i, startingHp(result, t));
+        }
+        const int before = t ? result.rows[t-1].weapon : copiedPlayers[0].defaultATK;
+        out << std::setw(6) << t+1;
+        label(out, 20, before != row.weapon ? weaponName(row.weapon) : "");
+        // A reflected killing blow can end combat before the selected action.
+        std::string action = getActionName(result.actions[t]);
+        if (count == turn.position) action += "(未行動)";
+        label(out, 24, action);
+        label(out, 18, enemy[0]);
+        label(out, 18, enemy[1]);
+        out << std::setw(6) << heroDamage << std::setw(6) << damage[0] << std::setw(6) << damage[1]
+            << std::setw(6) << row.hp << std::setw(6) << row.bossHp << std::setw(6) << row.mp
+            << std::setw(6) << (Engine::enemy(turn.actions[0]) ? "" : "yes");
+        for (int turns : {row.attackTurns, row.defenceTurns, row.mirrorTurns, row.insulateTurns, row.chargeTurns})
+            out << std::setw(6) << (turns < 0 ? "" : std::to_string(turns));
+        out << '\n';
+    }
+}
+
+void dumpTable(std::ostream &out, const BaramosResult &result) {
+    const bool split = !result.previews.empty();
+    const int rows = result.publishedLength - int(split);
+    dumpRows(out, result, rows);
+    if (!split) {
+        out << "SEARCH_STATUS complete\n";
+        return;
+    }
+    out << 'T' << rows + 1 << " 共通手: " << getActionName(result.actions[rows])
+        << " (" << weaponName(result.rows[rows].weapon) << ")\n";
+    for (size_t n = 0; n < result.previews.size(); ++n) {
+        const auto &row = result.previews[n];
+        out << (n + 1 == result.previews.size() ? "└── " : "├── ") << '[' << n+1 << "] ";
+        for (int i = 0; i < row.turn.position; ++i) {
+            const int id = row.turn.actions[i];
+            if (i) out << " - ";
+            out << (Engine::enemy(id) ? "敵:" : "自:") << getActionName(id);
+            if (const auto value = amount(row, i, startingHp(result, rows)); !value.empty()) out << '(' << value << ')';
+            if (row.turn.reflected[i]) out << "反射";
+        }
+        out << "  HP=" << row.hp << (row.bossHp ? "" : "  勝利") << '\n';
+    }
 }
 } // namespace
 
@@ -117,32 +202,19 @@ EMSCRIPTEN_KEEPALIVE uint64_t wasm_bruteforce_range(int, uint64_t begin, uint64_
     turnsProcessed = hits = 0;
     uint64_t match = 0;
     for (auto seed = begin; seed < end; ++seed) {
-        if (!matches(seed)) continue;
+        const int turn = BaramosSearch::Match(copiedPlayers, seed, input, turnsProcessed);
+        if (!turn) continue;
+        foundTurn = turn;
         ++hits;
         match = seed;
     }
     return hits == 1 ? match : 0;
 }
 EMSCRIPTEN_KEEPALIVE const char *wasm_search_dump(int, uint64_t seed, int, int) {
-    const auto result = BaramosSearch::SearchRequest(copiedPlayers, seed, input.hero, input.heroCount);
+    const auto result = BaramosSearch::SearchRequest(copiedPlayers, seed, input.hero, input.heroCount, 1500, &input);
     std::ostringstream out;
     if (!result.replayVerified) out << "SearchRequest failed: no verified win within budget\n";
-    else {
-        out << "turn  aAct  eAct1  eAct2  ahp  ehp  amp\n";
-        Player players[] = {copiedPlayers[0], copiedPlayers[1]};
-        int pos = 1;
-        uint64_t state = 0;
-        lcg::init(seed, true);
-        for (int t = 0; t < result.length; ++t) {
-            auto turn = Engine::resolve(players, &pos, result.actions[t]);
-            int enemy[2]{}, count = 0;
-            for (int i = 0; i < turn.position; ++i)
-                if (Engine::enemy(turn.actions[i])) enemy[count++] = turn.actions[i];
-            out << t+1 << ' ' << result.actions[t] << ' ' << enemy[0] << ' ' << enemy[1]
-                << ' ' << players[0].hp << ' ' << players[1].hp << ' ' << players[0].mp << '\n';
-            Engine::finish(players, &pos, &state, turn);
-        }
-    }
+    else dumpTable(out, result);
     out << "startturn=" << input.heroCount << '\n';
     dump = out.str();
     return dump.c_str();
