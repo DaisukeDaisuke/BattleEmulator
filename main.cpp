@@ -1,5 +1,8 @@
 #include "BattleEmulator.h"
 #include "WebApi.h"
+#ifdef DEBUG3
+#include "HagureSearch.h"
+#endif
 #include "lcg.h"
 #include <charconv>
 #include <iostream>
@@ -23,6 +26,9 @@ int small(std::string_view v) {
 }
 int main(int argc,char** argv) try {
     using B=BattleEmulator;
+#ifdef DEBUG3
+    if(argc==1) return hagure::debug3();
+#endif
     const std::string_view mode=argc>1?argv[1]:"";
     if(mode=="--brute" && argc==5) {
         if(!wasm_prepare_input(argv[4])) throw std::invalid_argument(wasm_get_last_error());

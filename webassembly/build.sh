@@ -15,7 +15,7 @@ done
 out="$output/branches/$branch"
 mkdir -p "$out/hagure"
 (cd "$root/camera" && node build_freecam_fast_generated.mjs)
-em++ "$root"/{WebApi,BattleEmulator,camera}.cpp -std=c++20 -O3 -ffp-contract=off -fexceptions --no-entry \
+em++ "$root"/{WebApi,HagureSearch,BattleEmulator,camera}.cpp -std=c++20 -O3 -ffp-contract=off -fexceptions --no-entry \
     -sALLOW_MEMORY_GROWTH=1 -sENVIRONMENT=worker,web -sWASM_BIGINT=1 -sFILESYSTEM=0 \
     -sWASM_ASYNC_COMPILATION=0 -sSINGLE_FILE=1 -sSTACK_SIZE=512000 \
     "-sEXPORTED_FUNCTIONS=['_wasm_prepare_input','_wasm_get_last_error','_wasm_bruteforce_range','_wasm_get_turn_processed','_wasm_get_found_seeds','_wasm_get_found_turn','_wasm_get_input_turns','_wasm_search_dump']" \

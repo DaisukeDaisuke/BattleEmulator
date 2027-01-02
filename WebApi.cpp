@@ -1,4 +1,5 @@
 #include "WebApi.h"
+#include "HagureSearch.h"
 #include "BattleEmulator.h"
 #include "lcg.h"
 #include <algorithm>
@@ -156,6 +157,37 @@ void reset() { processed=0; found=0; error.clear(); }
 void checkIndex(int index) { require(index==0 && !input.turns.empty(),"先に観測履歴を入力してください"); }
 }
 
+std::optional<hagure::BattleResult> hagure::searchPrepared(int index,uint64_t seed,Clock::time_point deadline,
+    std::ostream& os,std::span<const int> executed) {
+    checkIndex(index);
+    camera::ScopedRow4Search scope;
+    Matcher m;
+    require(m.run(seed),"観測履歴と一致しません");
+    std::vector<int> prefix;
+    for(auto t:input.turns) if(t.player) prefix.push_back(t.player);
+    // The native menu knows the equipped weapon, which text OCR may omit.
+    // Never use menu inputs to repair the scan or substitute an action.
+    if(!executed.empty()) {
+        if(executed.size()!=prefix.size()) return std::nullopt;
+        for(size_t i=0;i<prefix.size();++i) {
+            if((executed[i]&~B::bareMask)!=(prefix[i]&~B::bareMask)) return std::nullopt;
+            prefix[i]=executed[i];
+        }
+    }
+    auto result=SearchRequest(seed,input.initial,prefix,m.replay,deadline);
+    if(result && result->steps.size()>prefix.size()) {
+        os<<"\nseed=0x"<<std::hex<<seed<<std::dec<<'\n';
+        dumpTable(os,*result,prefix.size());
+        os<<"SEARCH_STATUS complete\nstartturn="<<int(prefix.size())-1<<'\n';
+    } else {
+        auto& s=input.initial;
+        os<<"seed=0x"<<std::hex<<seed<<std::dec<<" lv="<<s.level<<" hp="<<s.hp<<" mp="<<s.mp<<"\n照合済み履歴（戦術探索なし）\n";
+        int i=0;
+        for(auto& t:m.replay) os<<++i<<"T "<<(t.playerFirst?"先攻":"後攻")<<" 味方="<<t.player.action<<" 与="<<t.player.damage<<" 敵="<<t.enemy.action<<" 被="<<t.enemy.damage<<'\n';
+    }
+    return result;
+}
+
 extern "C" {
 int wasm_prepare_input(const char* text) {
     reset(); input={}; output.clear();
@@ -181,17 +213,11 @@ uint64_t wasm_bruteforce_range(int index,uint64_t start,uint64_t end) {
     } catch(const std::exception& e) { error=e.what(); found=0; return 0; }
 }
 const char* wasm_search_dump(int index,uint64_t seed,int,int) {
+    const auto start=hagure::Clock::now();
     processed=0; error.clear();
     try {
-        checkIndex(index);
-        camera::ScopedRow4Search scope;
-        Matcher m;
-        require(m.run(seed),"観測履歴と一致しません");
         std::ostringstream os;
-        auto& s=input.initial;
-        os<<"seed=0x"<<std::hex<<seed<<std::dec<<" lv="<<s.level<<" hp="<<s.hp<<" mp="<<s.mp<<"\n照合済み履歴（戦術探索なし）\n";
-        int i=0;
-        for(auto& t:m.replay) os<<++i<<"T "<<(t.playerFirst?"先攻":"後攻")<<" 味方="<<t.player.action<<" 与="<<t.player.damage<<" 敵="<<t.enemy.action<<" 被="<<t.enemy.damage<<'\n';
+        hagure::searchPrepared(index,seed,start+hagure::searchBudget,os);
         output=os.str();
     } catch(const std::exception& e) { error=e.what(); output="SearchRequest failed: "+error; }
     return output.c_str();
