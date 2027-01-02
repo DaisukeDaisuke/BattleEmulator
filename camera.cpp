@@ -208,7 +208,12 @@ inline void AssertCameraMapping(const int action) noexcept {
             const auto first = state.turnActionActors.begin();
             const auto end = first + state.currentTurnActionCount;
             const auto hero = std::find(first, end, 0);
-            if (hero != end && first + actionIndex <= hero) {
+            // The HUD is not the only writer: after Magic Mirror, C2's
+            // scratch word can be nonzero even before the hero acts
+            // (0x663623e47a, T3: 0x0ffa). Keep both hypotheses there.
+            const bool afterMagicMirror = actionIndex > 0
+                && actions[actionIndex - 1] == BattleEmulator::GERUNIKKU_MAGIC_MIRROR;
+            if (hero != end && first + actionIndex <= hero && !afterMagicMirror) {
                 (void)SetRosterField4SlotNonzero(c2Row, false);
             }
         }
