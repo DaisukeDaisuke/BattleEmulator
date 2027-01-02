@@ -2241,7 +2241,7 @@ void BattleEmulator::process7A8(int *position, int baseDamage, Player players[2]
     const int maxHp = static_cast<int>(players[defender].maxHp);
     if (baseDamage * 10 >= maxHp * chargeTenths[roll]) {
         players[defender].specialCharge = true;
-        players[defender].specialChargeTurn = 8;
+        players[defender].specialChargeTurn = SpecialChargeTurns;
     }
 }
 
