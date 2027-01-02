@@ -54,6 +54,13 @@ const FRAME_TICKS_32 = 280095n;
 // A valid follow-up can be 26 ticks from its predicted frame center.
 const ADVANCED_RADIUS = 32n;
 const INITIAL_PHASE = {center32: -40n * 32n, radius: 32n};
+const SLIME_BRANCH = "slime_new_arugo";
+const BURUDOGA_BRANCH = "burudoga_v9_new_arugo";
+const DISTINCT_PHASES = new Map([
+    [SLIME_BRANCH, {center32: -4040n * 32n, radius: 48n}]
+]);
+// Provisional until the slime → Burudoga interval is measured with hardware BGM.
+const SLIME_TO_BURUDOGA_FRAMES = 5n;
 const SHORTCUT_STORAGE_KEY = "dq9ButtonShortcutsV3";
 const POINTER_COOLDOWN_MS = 400;
 const AUTO_TIMER_MAX_SECONDS = 30 * 60 * 60;
@@ -1311,33 +1318,54 @@ function startManualAutoTimer(perfNow = performance.now()) {
     setAutoTimerAnchorSeconds(normalizeOffsetSeconds(state.offsetSeconds), perfNow);
 }
 
-// Keep the first identified capture per clock source. Rechecking that same
-// capture can refine its seed; a later estimate must never move the origin.
-function rememberAutoTimerSeed(sample, seed) {
+// The first ordinary capture per clock source stays the origin. Slime can
+// supply elapsed time for Burudoga, but never the ordinary dispatch phase.
+function rememberAutoTimerSeed(sample, seed, branch) {
     if (!sample || sample !== state.autoTimerLastUse || !Number.isFinite(sample.perfNow)) return;
     const {fromAudio, perfNow} = sample;
     const capture = sample.audioSample ?? sample;
     const base = state.autoTimerBases.get(fromAudio);
-    if (!base || base.capture === capture) {
-        state.autoTimerBases.set(fromAudio, {capture, perfNow, seed});
+    if (!base || base.capture === capture || (base.branch === SLIME_BRANCH && branch !== SLIME_BRANCH)) {
+        // Rechecks of this Burudoga capture still need the original prediction.
+        const slimeReference = branch === BURUDOGA_BRANCH
+            ? (base?.branch === SLIME_BRANCH ? base : base?.slimeReference) : null;
+        state.autoTimerBases.set(fromAudio, {capture, perfNow, seed, branch, slimeReference});
     }
 }
 
 window.battleAutoTimer = Object.freeze({
     isRunning: () => state.autoTimerAnchor !== null,
-    // Three [start, end) BigInt windows, or [] to use the normal search.
+    // [start, end) BigInt windows, or [] to use the normal search.
     querySeedRanges(input = ui.actionInput.value) {
         const sample = state.autoTimerLastUse;
         if (!ui.phaseMode.checked || !ui.advancedPhase.checked || !state.autoTimerAnchor || !sample
             || extractInputTimeText(input) !== sample.timeText
             || (getAutoTimerFractionDigits() ?? 0) !== sample.fractionDigits) return [];
-        const base = state.autoTimerBases.get(sample.fromAudio);
-        if (!base || base.capture === (sample.audioSample ?? sample)
-            || !Number.isFinite(sample.perfNow) || sample.perfNow <= base.perfNow) return [];
+        const branch = state.active?.branch;
+        if (DISTINCT_PHASES.has(branch)) return [];
+        let base = state.autoTimerBases.get(sample.fromAudio);
+        if (base?.capture === (sample.audioSample ?? sample)) base = base.slimeReference;
+        if (!base || !Number.isFinite(sample.perfNow) || sample.perfNow <= base.perfNow) return [];
         // Both endpoints use the monotonic seed timestamp (BGM onset + that
         // encounter's signed lag), independent of message delivery and re-anchoring.
         const deltaUs = BigInt(Math.round((sample.perfNow - base.perfNow) * 1000));
         const clocksPerFrame = FRAME_TICKS_32 * DS_TIMER_PRESCALER / 32n; // 560190
+        if (base.branch === SLIME_BRANCH) {
+            if (branch !== BURUDOGA_BRANCH) return [];
+            // Predict absolute time from the raw seed, then round once to the
+            // nearest frame of the target phase, not the slime phase.
+            const {center32, radius} = INITIAL_PHASE;
+            const originClocks = (base.seed * 32n - center32) * DS_TIMER_PRESCALER / 32n;
+            const frame = dividePositiveBigIntRounded(originClocks * MICROSECONDS_PER_SECOND + deltaUs * DS_TIMER_CLOCK_HZ,
+                MICROSECONDS_PER_SECOND * clocksPerFrame);
+            const first = frame - SLIME_TO_BURUDOGA_FRAMES;
+            const last = frame + SLIME_TO_BURUDOGA_FRAMES;
+            if (first < 1n) return [];
+            return phaseSeedWindows({
+                start: (first * FRAME_TICKS_32 + center32) / 32n - radius,
+                end: (last * FRAME_TICKS_32 + center32) / 32n + radius + 1n
+            }, INITIAL_PHASE);
+        }
         const frame = dividePositiveBigIntRounded(deltaUs * DS_TIMER_CLOCK_HZ,
             MICROSECONDS_PER_SECOND * clocksPerFrame);
         if (frame <= 1n) return [];
@@ -1905,13 +1933,23 @@ async function runSearch({rawInput = ui.actionInput.value, seedOnly = false, man
     const battle = state.visionSearch?.command === rawInput ? state.visionSearch : null;
     // Additional actions for the same capture must use the original reference,
     // never the seed just inferred from those actions.
+    const branch = state.active.branch;
     const base = state.phaseBase;
+    const distinctPhase = DISTINCT_PHASES.get(branch);
+    // A manual timer correction can change the displayed fraction between
+    // observations. Track that capture for phase estimates only.
+    const slimeRecheck = branch === SLIME_BRANCH && base?.branch === SLIME_BRANCH
+        && (base.timeUnits === preciseTimeUnits || (base.sample && base.sample === state.autoTimerLastUse
+            && base.sample.timeText === extractInputTimeText(input)));
+    const phaseSample = timerSample ?? (slimeRecheck ? base.sample : null);
     let referenceSeed = null;
-    if (base && preciseTimeUnits > base.timeUnits) referenceSeed = base.seed;
-    if (base && preciseTimeUnits === base.timeUnits) referenceSeed = base.referenceSeed;
+    if (base && !distinctPhase && !DISTINCT_PHASES.has(base.branch)) {
+        if (preciseTimeUnits > base.timeUnits) referenceSeed = base.seed;
+        if (preciseTimeUnits === base.timeUnits) referenceSeed = base.referenceSeed;
+    }
     let phase = null;
     if (ui.phaseMode.checked) {
-        phase = referenceSeed === null ? INITIAL_PHASE : {center32: seedPhase32(referenceSeed), radius: 24n};
+        phase = distinctPhase ?? (referenceSeed === null ? INITIAL_PHASE : {center32: seedPhase32(referenceSeed), radius: 24n});
     }
     const prediction = timerSample ? window.battleAutoTimer.querySeedRanges(input) : [];
     const fallback = ui.phaseFallback.checked;
@@ -1932,7 +1970,6 @@ async function runSearch({rawInput = ui.actionInput.value, seedOnly = false, man
         return;
     }
 
-    const branch = state.active.branch;
     // Keep the current tactics visible during both manual and OCR rechecks.
     const {table} = searchWindow;
     if (!table) clearOutputs();
@@ -1965,7 +2002,7 @@ async function runSearch({rawInput = ui.actionInput.value, seedOnly = false, man
         const payload = payloads[0];
         await ensureWorkerScript(signal);
         signal.throwIfAborted();
-        // Compare all three frames together, including ties across builds.
+        // Compare all predicted frames together, including ties across builds.
         // Only initialize the remaining WASM instances on a normal scan.
         let combinationCount;
         async function prepareWorkers(target) {
@@ -2030,6 +2067,13 @@ async function runSearch({rawInput = ui.actionInput.value, seedOnly = false, man
         ui.seedElapsed.textContent = `${Math.max(1, Math.round(performance.now() - scanStart))} ms`;
         if (bestSpeed) ui.seedSpeed.textContent = formatSpeed(bestSpeed);
         if (!foundSeed || totalFound !== 1) {
+            if (slimeRecheck) {
+                state.phaseBase = null;
+                const origin = phaseSample && state.autoTimerBases.get(phaseSample.fromAudio);
+                if (origin?.branch === SLIME_BRANCH && origin.capture === (phaseSample.audioSample ?? phaseSample)) {
+                    state.autoTimerBases.delete(phaseSample.fromAudio);
+                }
+            }
             setSeedState("notFound", totalFound);
             if (totalFound > 1) {
                 appendLog("multiple seeds found");
@@ -2039,14 +2083,15 @@ async function runSearch({rawInput = ui.actionInput.value, seedOnly = false, man
         }
 
         const matchType = advanced ? "advanced"
-            : !phase ? "full" : referenceSeed === null ? "fixed" : "relative";
+            : !phase ? "full" : distinctPhase ? "distinct" : referenceSeed === null ? "fixed" : "relative";
         setSeedState(phase ? `memoMatch_${matchType}` : "found", totalFound);
         const sameTable = table?.seed === foundSeed;
         const sameCompleteTable = sameTable && table.complete;
         if (!manual && battle && sameCompleteTable) return;
         const seed = BigInt(foundSeed);
-        state.phaseBase = {seed, timeUnits: preciseTimeUnits, referenceSeed};
-        rememberAutoTimerSeed(timerSample, seed);
+        state.phaseBase = {seed, timeUnits: preciseTimeUnits, referenceSeed, branch};
+        if (branch === SLIME_BRANCH) state.phaseBase.sample = phaseSample;
+        rememberAutoTimerSeed(phaseSample, seed, branch);
         for (const {foundTurn, inputTurns} of scan.matches) {
             appendLog(`foundTurn=${foundTurn} inputTurns=${inputTurns}`);
         }
@@ -2068,7 +2113,7 @@ async function runSearch({rawInput = ui.actionInput.value, seedOnly = false, man
         if (seedOnly) return;
 
         // Slime only matches seeds; its wasm_search_dump always returns an empty string.
-        if (branch === "slime_new_arugo") {
+        if (branch === SLIME_BRANCH) {
             ui.dumpOutput.value = state.lang === "ja"
                 ? "スライム戦はシード照合のみです。" : "Slime supports seed matching only.";
             if (shouldCorrectAutoTimer) applySearchResultAutoTimerCorrection(seed);
