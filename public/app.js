@@ -2067,6 +2067,14 @@ async function runSearch({rawInput = ui.actionInput.value, seedOnly = false, man
         recordSeedMemo(seed, matchType, parsed, input, preciseTimeUnits, timerSample?.autoTimerInternalSec, battle);
         if (seedOnly) return;
 
+        // Slime only matches seeds; its wasm_search_dump always returns an empty string.
+        if (branch === "slime_new_arugo") {
+            ui.dumpOutput.value = state.lang === "ja"
+                ? "スライム戦はシード照合のみです。" : "Slime supports seed matching only.";
+            if (shouldCorrectAutoTimer) applySearchResultAutoTimerCorrection(seed);
+            return;
+        }
+
         clients.forEach((client, index) => {
             if (index !== foundIndex) {
                 client.terminate();
