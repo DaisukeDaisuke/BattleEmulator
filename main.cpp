@@ -638,6 +638,8 @@ namespace {
     void BruteForceMainLoop(const Player copiedPlayers[2], uint64_t start, uint64_t end, int turns, int gene[350],
                             int damages[350]) {
         int maxElement = 350;
+        // 長期戦でも入力済みの全手と、次の味方行動より先に来る敵の攻撃まで照合する。
+        const int scanTurns = std::max(20, turns + 1);
         for (uint64_t seed = start; seed < end; ++seed) {
             lcg::init(seed);
             int position = 1;
@@ -645,7 +647,7 @@ namespace {
             Player players[2] = {copiedPlayers[0], copiedPlayers[1]};
 
 
-            bool resultBool = BattleEmulator::Main(&position, 20, gene, players,
+            bool resultBool = BattleEmulator::Main(&position, scanTurns, gene, players,
                                                    nullptr, seed, nullptr, damages,
                                                    maxElement,
                                                    &nowState);
