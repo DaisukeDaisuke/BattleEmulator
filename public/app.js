@@ -56,11 +56,17 @@ const ADVANCED_RADIUS = 32n;
 const INITIAL_PHASE = {center32: -40n * 32n, radius: 32n};
 const SLIME_BRANCH = "slime_new_arugo";
 const BURUDOGA_BRANCH = "burudoga_v9_new_arugo";
+// 通常戦闘：メタルスライム単体の録画から推定した +264.46875 ±32 tick。
+// がいこつにも同じ帯を使う。はぐれメタルは戦闘エミュレータ実装後に追加する。
+const NORMAL_BATTLE_PHASE = {center32: 264n * 32n + 15n, radius: 32n};
 const DISTINCT_PHASES = new Map([
-    [SLIME_BRANCH, {center32: -4040n * 32n, radius: 48n}]
+    [SLIME_BRANCH, {center32: -4040n * 32n, radius: 48n}],
+    ["gaikotu_new_arugo", NORMAL_BATTLE_PHASE],
+    ["gaikotu_pair_new_arugo", NORMAL_BATTLE_PHASE],
+    ["metaru_new_arugo", NORMAL_BATTLE_PHASE]
 ]);
 // Check the predicted frame and its two neighbors, as in ordinary advanced prediction.
-const SLIME_TO_BURUDOGA_FRAMES = 1n;
+const PREDICTED_FRAME_RADIUS = 1n;
 const SHORTCUT_STORAGE_KEY = "dq9ButtonShortcutsV3";
 const POINTER_COOLDOWN_MS = 400;
 const AUTO_TIMER_MAX_SECONDS = 30 * 60 * 60;
@@ -120,6 +126,7 @@ const state = {
     autoTimerFractionSourceTimeText: "",
     autoTimerCorrectionCount: 0,
     autoTimerBases: new Map(),
+    normalTimerBases: new Map(),
     phaseBase: null,
     shortcutBindings: {},
     shortcutCaptureTarget: "",
@@ -1315,22 +1322,32 @@ function startManualAutoTimer(perfNow = performance.now()) {
     state.searchWindow = null;
     state.phaseBase = null;
     state.autoTimerBases.clear();
+    state.normalTimerBases.clear();
     setAutoTimerAnchorSeconds(normalizeOffsetSeconds(state.offsetSeconds), perfNow);
 }
 
-// The first ordinary capture per clock source stays the origin. Slime can
-// supply elapsed time for Burudoga, but never the ordinary dispatch phase.
+// Keep the first boss and normal encounter separately for each clock source.
+// Slime can supply elapsed time only for Burudoga.
 function rememberAutoTimerSeed(sample, seed, branch) {
     if (!sample || sample !== state.autoTimerLastUse || !Number.isFinite(sample.perfNow)) return;
     const {fromAudio, perfNow} = sample;
     const capture = sample.audioSample ?? sample;
-    const base = state.autoTimerBases.get(fromAudio);
+    const bases = DISTINCT_PHASES.get(branch) === NORMAL_BATTLE_PHASE ? state.normalTimerBases : state.autoTimerBases;
+    const base = bases.get(fromAudio);
     if (!base || base.capture === capture || (base.branch === SLIME_BRANCH && branch !== SLIME_BRANCH)) {
         // Rechecks of this Burudoga capture still need the original prediction.
         const slimeReference = branch === BURUDOGA_BRANCH
             ? (base?.branch === SLIME_BRANCH ? base : base?.slimeReference) : null;
-        state.autoTimerBases.set(fromAudio, {capture, perfNow, seed, branch, slimeReference});
+        bases.set(fromAudio, {capture, perfNow, seed, branch, slimeReference});
     }
+}
+
+// A recheck must not use the seed inferred from the same observations.
+function bossReferenceSeed(timeUnits) {
+    const base = state.phaseBase;
+    if (!base || DISTINCT_PHASES.has(base.branch)) return null;
+    if (timeUnits > base.timeUnits) return base.seed;
+    return timeUnits === base.timeUnits ? base.referenceSeed : null;
 }
 
 window.battleAutoTimer = Object.freeze({
@@ -1342,29 +1359,43 @@ window.battleAutoTimer = Object.freeze({
             || extractInputTimeText(input) !== sample.timeText
             || (getAutoTimerFractionDigits() ?? 0) !== sample.fractionDigits) return [];
         const branch = state.active?.branch;
-        if (DISTINCT_PHASES.has(branch)) return [];
+        if (branch === SLIME_BRANCH) return [];
+        const targetPhase = DISTINCT_PHASES.get(branch);
+        const capture = sample.audioSample ?? sample;
         let base = state.autoTimerBases.get(sample.fromAudio);
-        if (base?.capture === (sample.audioSample ?? sample)) base = base.slimeReference;
+        if (base?.capture === capture) base = base.slimeReference;
+        if (base?.branch === SLIME_BRANCH && branch !== BURUDOGA_BRANCH) base = null;
+        // Prefer the same dispatcher. On its first capture (including rechecks),
+        // borrow elapsed time from the other dispatcher, never its phase.
+        const normal = state.normalTimerBases.get(sample.fromAudio);
+        if (normal && normal.capture !== capture && normal.perfNow < sample.perfNow && (targetPhase || !base)) {
+            base = normal;
+        }
         if (!base || !Number.isFinite(sample.perfNow) || sample.perfNow <= base.perfNow) return [];
         // Both endpoints use the monotonic seed timestamp (BGM onset + that
         // encounter's signed lag), independent of message delivery and re-anchoring.
         const deltaUs = BigInt(Math.round((sample.perfNow - base.perfNow) * 1000));
         const clocksPerFrame = FRAME_TICKS_32 * DS_TIMER_PRESCALER / 32n; // 560190
-        if (base.branch === SLIME_BRANCH) {
-            if (branch !== BURUDOGA_BRANCH) return [];
-            // Predict absolute time from the raw seed, then round once to the
-            // nearest frame of the target phase, not the slime phase.
-            const {center32, radius} = INITIAL_PHASE;
+        if (targetPhase || DISTINCT_PHASES.has(base.branch)) {
+            // Normal encounters use their measured band even on consecutive fights.
+            // Project the absolute time onto the target phase before rounding.
+            // A prior boss can supply the phase even if only the normal encounter
+            // has a timestamp from this clock source.
+            const bossSeed = !targetPhase && base.branch !== SLIME_BRANCH
+                ? bossReferenceSeed(sample.inputTimeUnitsAtUse) : null;
+            const phase = targetPhase ?? (bossSeed === null ? INITIAL_PHASE
+                : {center32: seedPhase32(bossSeed), radius: ADVANCED_RADIUS});
+            const {center32, radius} = phase;
             const originClocks = (base.seed * 32n - center32) * DS_TIMER_PRESCALER / 32n;
             const frame = dividePositiveBigIntRounded(originClocks * MICROSECONDS_PER_SECOND + deltaUs * DS_TIMER_CLOCK_HZ,
                 MICROSECONDS_PER_SECOND * clocksPerFrame);
-            const first = frame - SLIME_TO_BURUDOGA_FRAMES;
-            const last = frame + SLIME_TO_BURUDOGA_FRAMES;
+            const first = frame - PREDICTED_FRAME_RADIUS;
+            const last = frame + PREDICTED_FRAME_RADIUS;
             if (first < 1n) return [];
             return phaseSeedWindows({
                 start: (first * FRAME_TICKS_32 + center32) / 32n - radius,
                 end: (last * FRAME_TICKS_32 + center32) / 32n + radius + 1n
-            }, INITIAL_PHASE);
+            }, phase);
         }
         const frame = dividePositiveBigIntRounded(deltaUs * DS_TIMER_CLOCK_HZ,
             MICROSECONDS_PER_SECOND * clocksPerFrame);
@@ -1417,6 +1448,7 @@ function clearAutoTimerAnchor() {
     state.autoTimerAnchor = null;
     state.phaseBase = null;
     state.autoTimerBases.clear();
+    state.normalTimerBases.clear();
     state.autoTimerAppliedPrefix = "";
     state.autoTimerLastUse = null;
     state.autoTimerCorrectionCount = 0;
@@ -1931,8 +1963,6 @@ async function runSearch({rawInput = ui.actionInput.value, seedOnly = false, man
 
     const {offsetSeconds, searchRangeSeconds} = state;
     const battle = state.visionSearch?.command === rawInput ? state.visionSearch : null;
-    // Additional actions for the same capture must use the original reference,
-    // never the seed just inferred from those actions.
     const branch = state.active.branch;
     const base = state.phaseBase;
     const distinctPhase = DISTINCT_PHASES.get(branch);
@@ -1942,11 +1972,7 @@ async function runSearch({rawInput = ui.actionInput.value, seedOnly = false, man
         && (base.timeUnits === preciseTimeUnits || (base.sample && base.sample === state.autoTimerLastUse
             && base.sample.timeText === extractInputTimeText(input)));
     const phaseSample = timerSample ?? (slimeRecheck ? base.sample : null);
-    let referenceSeed = null;
-    if (base && !distinctPhase && !DISTINCT_PHASES.has(base.branch)) {
-        if (preciseTimeUnits > base.timeUnits) referenceSeed = base.seed;
-        if (preciseTimeUnits === base.timeUnits) referenceSeed = base.referenceSeed;
-    }
+    const referenceSeed = distinctPhase ? null : bossReferenceSeed(preciseTimeUnits);
     let phase = null;
     if (ui.phaseMode.checked) {
         phase = distinctPhase ?? (referenceSeed === null ? INITIAL_PHASE : {center32: seedPhase32(referenceSeed), radius: 24n});
@@ -2089,8 +2115,11 @@ async function runSearch({rawInput = ui.actionInput.value, seedOnly = false, man
         const sameCompleteTable = sameTable && table.complete;
         if (!manual && battle && sameCompleteTable) return;
         const seed = BigInt(foundSeed);
-        state.phaseBase = {seed, timeUnits: preciseTimeUnits, referenceSeed, branch};
-        if (branch === SLIME_BRANCH) state.phaseBase.sample = phaseSample;
+        // 通常戦闘の結果でボス戦・初戦スライムの推定基準を上書きしない。
+        if (distinctPhase !== NORMAL_BATTLE_PHASE) {
+            state.phaseBase = {seed, timeUnits: preciseTimeUnits, referenceSeed, branch};
+            if (branch === SLIME_BRANCH) state.phaseBase.sample = phaseSample;
+        }
         rememberAutoTimerSeed(phaseSample, seed, branch);
         for (const {foundTurn, inputTurns} of scan.matches) {
             appendLog(`foundTurn=${foundTurn} inputTurns=${inputTurns}`);
