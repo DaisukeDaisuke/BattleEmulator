@@ -439,7 +439,8 @@ struct Turn {
                 // 393: monster success is fixed at 100, attribute 0. Only
                 // party casters draw the extra float at 0215816c (02157dc8).
                 if(id==B::CONFUSION_TO_PARALYSIS)p.setCharmAilment(CharmAilment::Paralysis);
-                if(!i && id!=B::SLEEPING && id!=B::CURE_SLEEPING){charge(0);charge(0,true);}
+                // Natural waking (901) clears sleep before both charge checks.
+                if(!i){charge(0);charge(0,true);}
             }
             record(i,id,t,dmg,before,false,miss);
         }
