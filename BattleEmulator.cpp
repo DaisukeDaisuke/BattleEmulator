@@ -608,7 +608,10 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                         action == FULLHEAL || action == SPECIAL_MEDICINE || action == GOSPEL_SONG || action ==
                         SPECIAL_ANTIDOTE) {
                         Player::heal(players[0], basedamage);
-                        if (action == SPECIAL_MEDICINE || action == SPECIAL_ANTIDOTE) {
+                        if (action == HEAL && mode != -1 && mode != -2) {
+                            if (damages[exCounter++] != -action) return false;
+                            if (damages[exCounter] == -1) return true;
+                        } else if (action == SPECIAL_MEDICINE || action == SPECIAL_ANTIDOTE) {
                             if (mode != -1 && mode != -2) {
                                 if (damages[exCounter] == -5) {
                                     exCounter++;
