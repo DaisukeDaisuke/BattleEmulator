@@ -1911,7 +1911,8 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                 const int thunderSelectorRoll = lcg::getPercent<2>(position); // lr: 0x021d9f48
                 const bool thunderSelectorSucceeded = thunderSelectorRoll == 0;
                 if (thunderSelectorSucceeded) {
-                    tmp = OffensivePower * lcg::floatRand<95, 105, 100>(position);
+                    // Selector 45 returns integer damage before the tension multiplier.
+                    tmp = static_cast<int>(OffensivePower * lcg::floatRand<95, 105, 100>(position)); // lr: 0x021d9f6c
                     // Selector 45's success-side float RNG is consumed even when the hit was
                     // already blocked. Weapon-element resistance is not applied to this direct result.
                     if (players[attacker].TensionLevel != 0) {
@@ -2142,16 +2143,16 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                 (*position)++; //関係ない 0x021e54fc???
             }
 
-            //0x021eb8c8, randIntRange: 0x021eb8f0 怒り狂っている場合←の消費が発生しない。
-
             if (!players[0].specialCharge && !players[0].paralysis && !players[0].sleeping && !players[0].inactive) {
                 (*position)++; //0x021ed7a8
             }
 
-            if (!players[1].rage) {
-                (*position)++; //0x021eb8c8
+            // Each living enemy checks rage independently on a healing spell.
+            for (int enemy = 1; enemy <= 3; ++enemy) {
+                if (!Player::isPlayerAlive(players[enemy])) continue;
+                (*position)++; // max: 100, lr: 0x021eb8c8
+                if (!players[enemy].rage) (*position)++; // duration, lr: 0x021eb8f0
             }
-            (*position)++; //? 0x021eb8f0
             if (!players[0].specialCharge && !players[0].paralysis && !players[0].sleeping && !players[0].inactive) {
                 if (lcg::getPercent<100>(position) < 1) {
                     // 0x021edaf4
@@ -2425,10 +2426,18 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                 }
                 hasKaisinn = false;
                 for (int i = 0; i < attackCount; ++i) {
-                    const int hitDefender = hitTargets[i];
+                    int hitDefender = hitTargets[i];
                     kaihi = false;
                     kaisinn = false;
                     (*position)++; //0x021ec6f8 不明
+                    if (preHP[hitDefender] <= 0) {
+                        // Only reroll a preselected target killed by a previous hit.
+                        aliveTargetCount = 0;
+                        for (int enemy = 1; enemy <= 3; ++enemy) {
+                            if (preHP[enemy] > 0) aliveTargets[aliveTargetCount++] = enemy;
+                        }
+                        hitDefender = aliveTargets[lcg::getPercent(position, aliveTargetCount)]; // lr: 0x02156694
+                    }
                     if (attackCount == 4) {
                         if (lcg::getPercent<10000>(position) < multithrust4KaisinnP) {
                             kaisinn = true;
@@ -3490,6 +3499,8 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                 }
             }
 
+            // An evaded, blocked or zero-damage attack breaks the chain.
+            if (baseDamage == 0) resetCombo(NowState);
             players[attacker].TensionLevel = 0;
 
             break;
@@ -3844,7 +3855,8 @@ void BattleEmulator::ProcessRage(int *position, int baseDamage, Player players[4
     // mons_btl_data2.nat +0x24: 0x119 has trigger 3 (half HP) at 50%,
     // duration 4..6. The escorts (0x125) have no triggers, but still roll.
     const int roll = lcg::getPercent<100>(position); // lr: 0x021eb8c8
-    const bool triggered = defender == 2 && half && roll < 50;
+    // A single hit crossing both thresholds runs only the quarter-HP check.
+    const bool triggered = defender == 2 && half && !quarter && roll < 50;
     constexpr int minTurns = 4;
 #else
     (*position)++; // lr: 0x021eb8c8

@@ -324,6 +324,10 @@ inline void AssertCameraMapping(const int action) noexcept {
 // Only the tracking-only version of the escort's 0xE7 has the latter stop.
 [[nodiscard]] constexpr int ImpactSeparation(const int action, const bool calledSelector) noexcept {
     switch (action) {
+        case BattleEmulator::BEAST_THRUST:
+            // DQ9 0x46: the attacker stops at radius 4608 from the midpoint
+            // (-2304,-3990), facing the escort at radius 15462 (-7731,-13390).
+            return 10854;
         case BattleEmulator::THUNDER_THRUST:
         case BattleEmulator::NIGHT_LICH_BLADE_BREAKER:
             return 10444;
