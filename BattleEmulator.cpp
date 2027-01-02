@@ -855,6 +855,9 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
 
             if (kaisinn) {
                 tmp = players[attacker].defaultATK * lcg::floatRand<95, 105, 100>(position);
+                if (players[defender].TensionLevel == 4) {
+                    tmp *= 0.5;
+                }
                 tmp = tmp * players[defender].defence;
                 baseDamage = static_cast<int>(floor(tmp));
                 if (tate || kaihi) {
@@ -2023,10 +2026,6 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                     }
                 }
 
-                if (baseDamage != 0 && (Id & 0xffff) == UPWARD_SLICE) {
-                    (*position)++; // 0x021e34e8??
-                }
-
                 if (baseDamage != 0) {
                     tmp = static_cast<double>(baseDamage);
                     tmp = processCombo(Id & 0xffff, tmp, NowState);
@@ -2045,10 +2044,13 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                 baseDamage = static_cast<int>(floor(tmp));
 
                 if (baseDamage != 0) {
-                    // 斬り上げ自体には防御が効く。行動不能で解除されるのは次の攻撃から。
                     if ((Id & 0xffff) == UPWARD_SLICE) {
-                        players[defender].inactive = true;
-                        players[defender].defence = 1.0;
+                        // 0x021e34e8: 最終ダメージがあればSHT中も判定は消費するが、転ばない。
+                        (*position)++;
+                        if (players[defender].TensionLevel != 4) {
+                            players[defender].inactive = true;
+                            players[defender].defence = 1.0; // 防御解除は次の攻撃から
+                        }
                     }
                     (*position)++; //目を覚ました
                     (*position)++; //不明
@@ -2269,7 +2271,7 @@ void BattleEmulator::process7A8(int *position, int baseDamage, Player players[2]
     const int maxHp = static_cast<int>(players[defender].maxHp);
     if (baseDamage * 10 >= maxHp * chargeTenths[roll]) {
         players[defender].specialCharge = true;
-        players[defender].specialChargeTurn = 8;
+        players[defender].specialChargeTurn = SpecialChargeTurns;
     }
 }
 
