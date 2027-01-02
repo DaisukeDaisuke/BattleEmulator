@@ -2102,7 +2102,7 @@ async function runSearch({rawInput = ui.actionInput.value, seedOnly = false, man
                     state.autoTimerBases.delete(phaseSample.fromAudio);
                 }
             }
-            setSeedState("notFound", totalFound);
+            setSeedState(branch === HAGURE_BRANCH && totalFound > 1 ? "multipleSeeds" : "notFound", totalFound);
             if (totalFound > 1) {
                 appendLog("multiple seeds found");
             }
@@ -2146,10 +2146,9 @@ async function runSearch({rawInput = ui.actionInput.value, seedOnly = false, man
 
         // Slime identifies seeds without searching for tactics.
         if (branch === SLIME_BRANCH) {
-            const slime = branch === SLIME_BRANCH;
             ui.dumpOutput.value = state.lang === "ja"
-                ? `${slime ? "スライム" : "はぐれメタル"}戦はシード照合のみです。`
-                : `${slime ? "Slime" : "Liquid Metal Slime"} supports seed matching only.`;
+                ? "スライム戦はシード照合のみです。"
+                : "Slime supports seed matching only.";
             if (shouldCorrectAutoTimer) applySearchResultAutoTimerCorrection(seed);
             return;
         }
