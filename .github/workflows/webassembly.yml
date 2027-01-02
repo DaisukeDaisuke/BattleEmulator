@@ -204,7 +204,7 @@ jobs:
           path: "public"
 
   deploy:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     needs: assemble
     if: ${{ !cancelled() && needs.assemble.result == 'success' }}
     permissions:
