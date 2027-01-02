@@ -581,7 +581,8 @@
         window.resetVisionSearch?.({clearActions});
         if (clearActions) state.lastVisionInput = "";
         if (resetReader) state.reader?.reset();
-        state.skeletonStart = state.reader?.emulator?.branch === "gaikotu_new_arugo" ? {herbs: skeletonHerbs} : null;
+        state.skeletonStart = ["gaikotu_new_arugo", "gaikotu_pair_new_arugo"].includes(state.reader?.emulator?.branch)
+            ? {herbs: skeletonHerbs} : null;
         ui.messageText.textContent = "-";
         cancelDamageEdit();
         state.history = [];
@@ -978,7 +979,8 @@
         if (h === undefined && m === undefined && s === undefined) {
             [h, m, s] = getBattleStartTime();
         }
-        const command = state.reader.profile?.encode?.(historyEntries, h, m, s, state.reader.enemyActionsForTurn) || "";
+        const command = state.reader.profile?.encode?.(historyEntries, h, m, s,
+            state.reader.enemyActionsForTurn, state.reader.formationBranch) || "";
         if (!state.skeletonStart || !command) return command;
         const {herbs, status} = state.skeletonStart;
         const stats = status ? `hp=${status.hp} mp=${status.mp} ` : "";
@@ -1315,6 +1317,16 @@
                     const message = state.reader.readFrame(readPixels(VisionNew.crop), mediaTime,
                         healing ? readPixels(VisionNew.healCrop) : null);
                     if (message.entrance) startOcrBattle(message.entrance);
+                    if (state.skeletonStart) {
+                        const branch = state.reader.formationBranch;
+                        if (branch && branch !== state.skeletonStart.formation) {
+                            state.skeletonStart.formation = branch;
+                            window.selectVisionBattleEmulator?.(branch);
+                            updateEngineLabel();
+                        }
+                        // The second announcement may extend this turn before it rolls over.
+                        if (message.candidate) syncEnemyActionCount();
+                    }
                     if (!message.candidate) captureSkeletonStatus(ui.video, mediaTime);
                     ui.messageText.textContent = message.text || "-";
                     drawOverlay(message.damageReadings);

@@ -1514,34 +1514,92 @@ const VisionNew = (() => {
             [26,'ホイミ','はホイミを','heal'], [23,'やくそう','はやくそうを','heal']], true);
     }
     const soloSkeleton = getBoss({branch:'gaikotu_solo'});
+    const skeletonActor = text => /がいこつ([ＡＢAB])/.exec(text)?.[1].normalize('NFKC');
+    function encodePair(history, h='?', m='?', s='?', countFor) {
+        const turns = [];
+        let row = [], hero = 0;
+        for (const {actionId, damage, detail} of history) {
+            const action = this.actions[actionId];
+            if (!action || actionId === 53) break;
+            const read = Number.isInteger(damage) && damage >= 0;
+            if (action.damage && !read && !action.amountOptional) break;
+            if (action.ally) ++hero;
+            const id = !action.ally && detail && !skeletonActor(detail) ? 2000 + actionId % 1000 : actionId;
+            row.push(`${id} ${action.damage ? (read ? damage : '?') : 0}`);
+            if (row.length !== countFor(turns.length+1)+1) continue;
+            if (hero !== 1) break;
+            turns.push(row.join(' '));
+            row = [];
+            hero = 0;
+        }
+        if (!turns.length) return '';
+        return `${h} ${m} ${s} pair ${countFor(1) === 0 ? 'pre ' : ''}${turns.join('/')}`;
+    }
     registerBoss('gaikotu_new_arugo', {
-        ...soloSkeleton,
+        ...soloSkeleton, groupBattle:true,
         actions:{...soloSkeleton.actions,
+            1001:{...soloSkeleton.actions[1], names:{ja:'通常攻撃（がいこつＢ）'}},
+            1181:{...soloSkeleton.actions[181], names:{ja:'かぶと割り（がいこつＢ）'}},
             23:{...soloSkeleton.actions[23], amountOptional:true},
             26:{...soloSkeleton.actions[26], amountOptional:true}},
-        phrases:[...soloSkeleton.phrases, 'かぶと割り', 'まだこちらにきづいていない'],
+        phrases:[...soloSkeleton.phrases, 'がいこつＡ', 'がいこつＢ', 'かぶと割り', 'をたおした',
+            'しかしがいこつたちは', 'まだこちらにきづいていない'],
+        actionFor(text) {
+            const id = soloSkeleton.actionFor(text.replace(/』$/, '！'));
+            if (id !== 1 && id !== 181) return id;
+            // A broken name on a B frame must not turn it into a new A attack.
+            if (!/がいこつ(?:[ＡＢAB]|[のは])/.test(text)) return null;
+            return skeletonActor(text) === 'B' ? id+1000 : id;
+        },
         setup({register, submit, getBattleState, finishBattle}) {
-            let preemptive = false;
+            let preemptive = false, pair = false, formationBranch;
+            let killedTurn = Infinity, killedActor, acted = false;
+            const confirm = () => { formationBranch = pair ? 'gaikotu_pair_new_arugo' : 'gaikotu_new_arugo'; };
             register(text => {
                 const opening = /しかしがいこつ(たち)?は□?まだこちらにきづいていない/.exec(text);
                 if (opening) {
-                    if (opening[1]) return finishBattle();
                     preemptive = true;
+                    pair = Boolean(opening[1]);
+                    confirm();
                     return;
                 }
+                const history = getBattleState?.().history ?? [];
+                const kill = /^がいこつ([ＡＢAB])?をたおした/.exec(text);
+                if (kill) {
+                    const actor = skeletonActor(text);
+                    if (!actor || !pair) return finishBattle();
+                    if (killedActor === actor) return;
+                    if (killedActor) return finishBattle();
+                    killedActor = actor;
+                    killedTurn = history.at(-1)?.turn ?? 1;
+                    acted = history.some(e => e.turn === killedTurn && !this.actions[e.actionId].ally &&
+                        skeletonActor(e.detail) === actor);
+                    return;
+                }
+                // Reserve the third slot on roster evidence, but don't select the
+                // pair build until all three actions belong to this opening turn.
+                if (!formationBranch && skeletonActor(text)) pair = true;
                 const id = this.actionFor(text);
                 if (id == null) return;
-                // Two attacks before the hero's first action rule out a duel.
-                if (!this.actions[id].ally) {
-                    const state = getBattleState?.();
-                    if (state?.turn === 1 && state.history.some(e => !this.actions[e.actionId].ally)) return finishBattle();
+                if (!formationBranch) {
+                    if (!this.actions[id].ally && history.some(e => !this.actions[e.actionId].ally)) pair = true;
+                    if (history.length+1 === (pair ? 3 : 2)) confirm();
                 }
                 submit(id);
             });
-            return {enemyActionsForTurn: turn => turn === 1 && preemptive ? 0 : 1};
+            return {
+                get formationBranch() { return formationBranch; },
+                enemyActionsForTurn(turn) {
+                    if (turn === 1 && preemptive) return 0;
+                    return pair && (turn < killedTurn || (turn === killedTurn && acted)) ? 2 : 1;
+                }
+            };
         },
-        encode(history, h, m, s='?', enemyActionsForTurn) {
+        encode(history, h, m, s='?', enemyActionsForTurn, formationBranch) {
             const preemptive = enemyActionsForTurn?.(1) === 0;
+            if (formationBranch === 'gaikotu_pair_new_arugo' || enemyActionsForTurn?.(preemptive ? 2 : 1) === 2) {
+                return encodePair.call(this, history, h, m, s, enemyActionsForTurn);
+            }
             let end = 0;
             for (const [i, entry] of history.entries()) {
                 const action = this.actions[entry.actionId];
@@ -1563,6 +1621,8 @@ const VisionNew = (() => {
                 preemptive ? `${s} pre` : s, this.actions);
         }
     });
+    // Share the reader across a formation switch; keep the native debug profiles separate.
+    registerBoss('gaikotu_pair_new_arugo', getBoss({branch:'gaikotu_new_arugo'}));
     const skeletons = getBoss({branch:'gaikotu_pair'});
     skeletons.groupBattle = true;
     skeletons.phrases.push('がいこつＡ','がいこつＢ','かぶと割り');
@@ -2216,6 +2276,7 @@ const VisionNew = (() => {
         return {
             readFrame, readRows, reset,
             get enemyActionsForTurn() { return battleRules?.enemyActionsForTurn; },
+            get formationBranch() { return battleRules?.formationBranch; },
             get scene() { return sceneKeys.get(scene) ?? null; },
             get profile() { return profile; }
         };
@@ -2231,6 +2292,7 @@ const VisionNew = (() => {
         return {
             readFrame:reader.readFrame, readRows:reader.readRows, reset:reader.reset,
             get enemyActionsForTurn() { return reader.enemyActionsForTurn; },
+            get formationBranch() { return reader.formationBranch; },
             get scene() { return reader.scene; },
             get profile() { return reader.profile; },
             get emulator() { return current; }

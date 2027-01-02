@@ -1859,7 +1859,8 @@ window.requestVisionSearch = (command, target) => {
 
 function displayedTable(branch, seed, output) {
     const hasRows = /^turn\b[^\n]*\baAct\b/m.test(output);
-    if (branch !== "gerunikku1_new_arugo" && branch !== "kira_ama_new_arugo" && branch !== "gaikotu_new_arugo") {
+    if (branch !== "gerunikku1_new_arugo" && branch !== "kira_ama_new_arugo" &&
+        branch !== "gaikotu_new_arugo" && branch !== "gaikotu_pair_new_arugo") {
         return hasRows ? {seed, complete: true} : null;
     }
     // In ALL mode the worker joins matching builds under separate headings.
