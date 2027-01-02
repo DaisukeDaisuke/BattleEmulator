@@ -409,6 +409,15 @@ namespace{
         if (!sources.separate(argc, argv)) return false;
         // 4番目以降の引数を `push()` に入れる
         for(int i = 4; i < argc; ++i){
+            if (isMatchStrWithTrim(argv[i], "heal") || isMatchStrWithTrim(argv[i], "midheal")) {
+                const int action = isMatchStrWithTrim(argv[i], "heal") ? BattleEmulator::HEAL : BattleEmulator::MIDHEAL;
+                builder.pushAlly(action, -action); // Cast marker, not a damage amount.
+                continue;
+            }
+            if (isMatchStrWithTrim(argv[i], "def")) {
+                builder.pushAlly(BattleEmulator::DEFENCE);
+                continue;
+            }
             if (isMatchStrWithTrim(argv[i], "u")) {
                 builder.push(0, 'u'); // すてみ
                 continue;

@@ -702,7 +702,13 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                     if (action == HEAL || action == MORE_HEAL || action == MIDHEAL ||
                         action == FULLHEAL || action == SPECIAL_MEDICINE || action == GOSPEL_SONG || action ==
                         SPECIAL_ANTIDOTE) {
-                        if (action == SPECIAL_MEDICINE || action == SPECIAL_ANTIDOTE) {
+                        if ((action == HEAL || action == MIDHEAL) && mode != -1 && mode != -2) {
+                            if (damages[exCounter++] != -action) return false;
+                            if (damages[exCounter] == -1) {
+                                startTurn = counterJ;
+                                return true;
+                            }
+                        } else if (action == SPECIAL_MEDICINE || action == SPECIAL_ANTIDOTE) {
                             if (mode != -1 && mode != -2) {
                                 if (damages[exCounter] != InputBuilder::TYPE_PRE_SPECIAL_MEDICINE) {
                                     return false;
