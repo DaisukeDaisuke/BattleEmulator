@@ -505,6 +505,10 @@ namespace {
                 } else if (isMatchStrWithTrim(token, "x")) {
                     builder.push(0, 'x'); // Flee occupies an ally slot without a damage observation.
                     allyPresent = true;
+                } else if (isMatchStrWithTrim(token, "m")) {
+                    // 睡眠・起床はダメージのない味方枠。旧入力用の睡眠推定とは重複させない。
+                    builder.push(-16, 'm');
+                    allyPresent = true;
                 } else if (isMatchStrWithTrim(token, "heal")) {
                     builder.pushHeal(BattleEmulator::HEAL);
                     allyPresent = true;
