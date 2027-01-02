@@ -34,7 +34,7 @@ auto fields(const Player &p) {
         p.paralysisLevel, p.paralysisTurns, p.SpecialMedicineCount,
         p.defence, p.sleeping, p.sleepingTurn, p.BuffLevel, p.BuffTurns,
         p.hasMagicMirror, p.MagicMirrorTurn, p.AtkBuffLevel, p.AtkBuffTurn,
-        p.TensionLevel, p.rage, p.SageElixirCount, p.ElfinElixirCount,
+        p.TensionLevel, p.rage, p.rageTurns, p.SageElixirCount, p.ElfinElixirCount,
         p.MagicWaterCount, p.InsulateLevel, p.InsulateTurns, p.inactive);
 }
 

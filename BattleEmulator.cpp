@@ -316,9 +316,10 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
             player0_has_initiative = false;
         }
 
+        const bool rageAtSelection = players[1].rage;
         int enemyAction[2] = {0, 0};
         enemyAction[0] = ProcessNusisama2Action(position);
-        if (enemyAction[0] == ATTACK_ENEMY || enemyAction[0] == CRITICAL_ATTACK) {
+        if (!rageAtSelection && (enemyAction[0] == ATTACK_ENEMY || enemyAction[0] == CRITICAL_ATTACK)) {
             (*position)++; // lr=0x02156874, max=2, single-target selection
         }
         (*position)++; // lr=0x0216139c, range=[3,4], first enemy action record
@@ -334,7 +335,7 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                 enemyAction[1] = ATTACK_ENEMY;
             }
         }
-        if (enemyAction[1] == ATTACK_ENEMY || enemyAction[1] == CRITICAL_ATTACK) {
+        if (!rageAtSelection && (enemyAction[1] == ATTACK_ENEMY || enemyAction[1] == CRITICAL_ATTACK)) {
             (*position)++; // lr=0x02156874, max=2, single-target selection
         }
         (*position)++; // lr=0x0216139c, range=[3,4], second enemy action record
@@ -405,7 +406,12 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
             }
             int basedamage = 0;
             if ((t == 0 && !player0_has_initiative) || (t == 1 && player0_has_initiative)) {
-                for (const int counter : enemyAction) {
+                for (int counter : enemyAction) {
+                    DEBUG_TRACE_BOUNDARY(traceBoundaries, "start FUN_02158dfc", *position);
+                    // 021588ec checks charm, 02158964 selects the outcome (503: みとれ).
+                    if (lcg::getPercent<100>(position) == 0 && lcg::getPercent<100>(position) < 90) {
+                        counter = INACTIVE_ENEMY;
+                    }
                     if (mode != -1 && mode != -2) {
                         int need = eActions[exCounter1++];
                         if (need == -1) {
@@ -418,11 +424,13 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                     }
 
                     const auto c = counter;
-                    DEBUG_TRACE_BOUNDARY(traceBoundaries, "start FUN_02158dfc", *position);
-                    (*position)++; // lr=0x021588ec, max=100, charm/みとれ check
                     (*position)++; // lr=0x02159b10, max=100, enemy pre-action status
                     DEBUG_TRACE_BOUNDARY(traceBoundaries, "end FUN_02158dfc", *position);
                     DEBUG_TRACE_BOUNDARY(traceBoundaries, "start FUN_021ebd9c_ct", *position);
+                    // If rage expired on the first action, select the second target now.
+                    if (rageAtSelection && !players[1].rage && (c == ATTACK_ENEMY || c == CRITICAL_ATTACK)) {
+                        ++*position;
+                    }
                     basedamage = callAttackFun(c, position, players, 1, 0, NowState);
                     DEBUG_TRACE_BOUNDARY(traceBoundaries, "end FUN_021ebd9c_ct", *position);
 
@@ -487,6 +495,9 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                     } else {
                         DEBUG_TRACE_BOUNDARY(traceBoundaries, "end FUN_021594bc", *position);
                         break;
+                    }
+                    if (players[1].rage && --players[1].rageTurns == 0) {
+                        players[1].rage = false;
                     }
                     DEBUG_TRACE_BOUNDARY(traceBoundaries, "end FUN_021594bc", *position);
                 }
@@ -1340,7 +1351,7 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                 }
             }
             if (hasKaisinn) {
-                (*position) += 2;
+                (*position) += players[1].rage ? 1 : 2;
             }
             if (preHP[1] > 0) {
                 if (!players[attacker].specialCharge && lcg::getPercent<100>(position) < 1) {
@@ -1571,12 +1582,13 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
             } else {
                 if (baseDamage == 0) {
                     baseDamage = lcg::getPercent<2>(position); // lr=0x021e81a0, max=2
+                    defenseFlag = true; // Minimum damage bypasses defence, as for ATTACK_ENEMY.
                 }
                 tmp = baseDamage;
                 if (players[defender].TensionLevel == 4) {
                     tmp *= 0.5;
                 }
-                if (!players[0].paralysis && !players[0].sleeping && !players[0].inactive) {
+                if (!defenseFlag && !players[0].paralysis && !players[0].sleeping && !players[0].inactive) {
                     tmp *= players[defender].defence;
                 }
                 baseDamage = static_cast<int>(floor(tmp));
@@ -1632,6 +1644,8 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
             }
             (*position)++; // lr=0x02157f58, max=100, avoidance stage
 
+            // The preliminary physical roll precedes the critical multiplier even on a guard.
+            FUN_0207564c(position, players[attacker].atk, players[defender].def);
             baseDamage = static_cast<int>(floor(players[1].defaultATK * lcg::floatRand<85, 95, 100>(position))); // lr=0x021d9464
 
             //TODO: この処理を直す
@@ -2375,29 +2389,22 @@ void BattleEmulator::RecalculateBuff(Player *players) {
     }
 }
 
-void BattleEmulator::ProcessRage(int *position, int baseDamage, const Player *players) {
-    auto percent1 = FUN_021dbc04(preHP[1] - baseDamage, players[1].maxHp);
-    if (percent1 < 0.5) {
-        double percent = FUN_021dbc04(preHP[1], players[1].maxHp);
-        if (percent >= 0.5) {
-            if (!players[1].rage) {
-                (*position)++;
-                (*position)++;
-            } else {
-                (*position)++;
-            }
-        } else {
-            if (percent1 < 0.25) {
-                if (percent >= 0.25) {
-                    if (!players[1].rage) {
-                        (*position)++;
-                        (*position)++;
-                    } else {
-                        (*position)++;
-                    }
-                }
-            }
-        }
+void BattleEmulator::ProcessRage(int *position, int baseDamage, Player *players) {
+    // Monster 347: event 3 (below half) always enrages, event 4 (below a
+    // quarter) never does. Both trigger the check, except on a killing hit.
+    Player &enemy = players[1];
+    if (baseDamage >= preHP[1]) return;
+    const double before = FUN_021dbc04(preHP[1], enemy.maxHp);
+    const double after = FUN_021dbc04(preHP[1] - baseDamage, enemy.maxHp);
+    const bool half = before >= 0.5 && after < 0.5;
+    const bool quarter = before >= 0.25 && after < 0.25;
+    if (!half && !quarter) return;
+    ++*position; // 021eb8c8
+    if (enemy.rage) return;
+    const int duration = lcg::intRangeRand(position, 2, 4); // 021eb8f0
+    if (half) {
+        enemy.rage = true;
+        enemy.rageTurns = duration;
     }
 }
 

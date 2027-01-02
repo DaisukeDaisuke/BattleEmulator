@@ -45,6 +45,7 @@ struct Player {
     int InsulateLevel = 0;
     int InsulateTurns = -1;
     bool inactive = false;
+    int rageTurns = 0; // Remaining enemy actions, not menu turns.
 
     // 他のメンバー変数やメンバー関数を追加する可能性があります
 
