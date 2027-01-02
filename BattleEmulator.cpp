@@ -810,6 +810,12 @@ constexpr auto chargeTenths = [] {
 constexpr double Enemy_TensionTable[4] = {1.3, 2.0, 3.0, 4.5}; //一部の敵は特殊テンションテーブルを倍率として使う
 
 
+// func_ov024_021e6a90: 会心補正と属性倍率は単精度。double では 506 が 758.999... になる。
+static int lightningDamage(float damage, bool critical, float criticalRoll) {
+    if (critical) damage = std::max(damage * 1.2f, criticalRoll);
+    return static_cast<int>(damage * 1.25f);
+}
+
 int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, int attacker, int defender,
                                   uint64_t *NowState) {
     for (int j = 0; j < 2; ++j) {
@@ -1360,17 +1366,7 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                     tmp += (players[attacker].TensionLevel * Ally_TensionLevel);
                 }
 
-                if (kaisinn) {
-                    if (tmp * 1.2000 <= tmp1) {
-                        tmp = tmp1;
-                    } else {
-                        tmp *= 1.2000;
-                    }
-                }
-
-                //ここの小数点以下は引き継がれる
-                tmp = tmp * 1.25; //1.25倍は雷属性になってるから
-                baseDamage = static_cast<int>((tmp));
+                baseDamage = lightningDamage(tmp, kaisinn, tmp1);
 
                 if (!kaihi) {
                     ProcessRage(position, baseDamage, players);
@@ -2168,7 +2164,7 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
             if (kaisinn) {
                 //0x020759ec
                 if ((Id & 0xffff) == BattleEmulator::MERCURIAL_THRUST) {
-                    tmp1 *= lcg::floatRand<15, 20, 10>(position);
+                    tmp1 = tmp * lcg::floatRand<15, 20, 10>(position);
                 } else {
                     tmp1 = OffensivePower * lcg::floatRand<95, 105, 100>(position);
                 }
@@ -2181,16 +2177,7 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                 players[attacker].TensionLevel = 0;
             }
 
-            if (kaisinn) {
-                if (tmp * 1.2000 <= tmp1) {
-                    tmp = tmp1;
-                } else {
-                    tmp *= 1.2000;
-                }
-            }
-
-            tmp *= 1.25; //雷属性
-            baseDamage = static_cast<int>((tmp));
+            baseDamage = lightningDamage(tmp, kaisinn, tmp1);
 
             if (!kaihi) {
                 ProcessRage(position, baseDamage, players);
@@ -2258,7 +2245,7 @@ void BattleEmulator::process7A8(int *position, int baseDamage, Player players[2]
     const int maxHp = static_cast<int>(players[defender].maxHp);
     if (baseDamage * 10 >= maxHp * chargeTenths[roll]) {
         players[defender].specialCharge = true;
-        players[defender].specialChargeTurn = 8;
+        players[defender].specialChargeTurn = SpecialChargeTurns;
     }
 }
 
