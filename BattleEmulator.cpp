@@ -314,6 +314,7 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
 
         auto counter = 0;
         int enemyAction[2] = {0, 0};
+        const bool rageTarget = players[1].rage;
         int preAction = 0;
         while (counter != 2) {
             int& c = enemyAction[counter];
@@ -495,6 +496,12 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                     //--------start_FUN_02158dfc-------
                     (*position)++;//0x02159b10
                     //--------end_FUN_02158dfc-------
+                    // 怒りで対象選択を省略した後、1手目で怒りが切れた場合は
+                    // 2手目の単体行動の解決時に対象を抽選する (0x02156874)。
+                    if (rageTarget && !players[1].rage &&
+                        (c == ATTACK_ENEMY || c == CRITICAL_ATTACK || c == MERA_ZOMA)) {
+                        ++*position;
+                    }
                     basedamage = callAttackFun(c, position, players, 1, 0, NowState);
 
                     if (players[0].sleeping) {
@@ -565,7 +572,7 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                     if (players[1].BuffLevel != 0 && players[1].BuffTurns <= 0) {
                         //0x0215a8a8 DEF
                         constexpr int probability[4] = {62, 75, 87, 100};
-                        auto probability1 = probability[std::abs(players[0].BuffTurns)];
+                        auto probability1 = probability[std::abs(players[1].BuffTurns)];
                         auto probability2 = lcg::getPercent<100>(position);
                         if (probability1 >= (probability2 + (probability1 == 75 ? 1 : 0))) {
                             players[1].BuffLevel = 0;
@@ -2330,7 +2337,7 @@ void BattleEmulator::process7A8(int *position, int baseDamage, Player players[2]
     const int maxHp = static_cast<int>(players[defender].maxHp);
     if (baseDamage * 10 >= maxHp * chargeTenths[roll]) {
         players[defender].specialCharge = true;
-        players[defender].specialChargeTurn = 8;
+        players[defender].specialChargeTurn = 7; // Lv48: 被弾したターンの後、7ターン継続
     }
 }
 int BattleEmulator::FUN_0208aecc(int* position, uint64_t* nowState)
