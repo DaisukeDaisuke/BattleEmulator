@@ -72,7 +72,7 @@ The battle name links to the C++ implementation. The configuration links to the 
 | [堕天使エルギオス 1](https://github.com/DaisukeDaisuke/BattleEmulator/tree/erugiosu1_new_arugo) | [初戦](https://daisukedaisuke.github.io/BattleEmulator/?emu=erugiosu_1_gouketu) | |
 | [闇竜バルボロス](https://github.com/DaisukeDaisuke/BattleEmulator/tree/baruborosu_new_arugo) | [標準](https://daisukedaisuke.github.io/BattleEmulator/?emu=baruborosu_gouketu) | |
 | [堕天使エルギオス 2](https://github.com/DaisukeDaisuke/BattleEmulator/tree/erugiosu_new_arugo) | [gouketu](https://daisukedaisuke.github.io/BattleEmulator/?emu=erugiosu_gouketu) / [super](https://daisukedaisuke.github.io/BattleEmulator/?emu=erugiosu_super) | |
-| [ぬしさま 2](https://github.com/DaisukeDaisuke/BattleEmulator/tree/nusisama2_new_arugo) | [再戦](https://daisukedaisuke.github.io/BattleEmulator/?emu=nusisama2_v6) | |
+| [ぬしさま 2](https://github.com/DaisukeDaisuke/BattleEmulator/tree/nusisama2_v2_new_arugo) | [再戦](https://daisukedaisuke.github.io/BattleEmulator/?emu=nusisama2_v2) | |
 
 The current deployment manifest is available at [emulators.json](https://daisukedaisuke.github.io/BattleEmulator/emulators.json).
 
@@ -544,7 +544,7 @@ Here are a few of the tricks in the current implementations:
 | [Ragin' Contagion][panderm-search] | Starts with a beam of width 32; increases width fourfold, uses a complementary damage-first search, and repairs the end of the best winner. It preserves paths with different charge, Acrobat Star and status durations even if their immediate damage is poor. |
 | [Goreon][goreon-search] | Finds an upper bound quickly, then uses optimistic remaining damage and action counts for branch-and-bound. |
 | [Ganasadai II](https://github.com/DaisukeDaisuke/BattleEmulator/blob/ganasadai2_new_arugo/Ganasadai2Search.cpp) | Alternates between grouping by RNG position and enemy rotation and merging genuinely identical states; searches both equipment choices and attack preparation. |
-| [Lleviathan rematch](https://github.com/DaisukeDaisuke/BattleEmulator/blob/nusisama2_new_arugo/NusisamaSearch.cpp) | Divides the beam between ten combinations of five tension levels and attack buffs, so an important healing or setup turn isn't discarded by a damage-only ranking. |
+| [Lleviathan rematch](https://github.com/DaisukeDaisuke/BattleEmulator/blob/nusisama2_v2_new_arugo/NusisamaSearch.cpp) | Widens the beam in stages and searches weapon changes alongside attacks, healing and setup moves. |
 
 The interesting part isn't what the algorithms are called. It is how we prevent an apparently weak state from being thrown away before it turns into a decisive critical hit! Every accepted tactical winner is replayed from the original seed and the original battle state. This gives us a usable route, rather than a prediction based on the internal score of a search node.
 

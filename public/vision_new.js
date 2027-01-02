@@ -1214,6 +1214,8 @@ const VisionNew = (() => {
         if (scene === battleThresholds.goreonn2) scene = battleThresholds.goreonn;
         // Keep the selected variant (e.g. shield/no shield) when it fits.
         if (sceneForBranch(selected?.branch) === scene && getBoss(selected)) return selected;
+        // The rematch shares its OCR rules with the legacy engine, but Pages builds v2.
+        if (scene === battleThresholds.nusisama2) return {branch:'nusisama2_v2_new_arugo'};
         // The two native skeleton profiles are not browser search targets.
         if (scene === battleThresholds.gaikotu) return {branch:'gaikotu_new_arugo'};
         const choices = [];
