@@ -35,6 +35,14 @@ BRANCH_VARIANTS[gaikotu_new_arugo]="
 gaikotu_lv6:-DGAIKOTU_LV6=1
 gaikotu_lv6_cap:-DGAIKOTU_LV6=1 -DGAIKOTU_CAP=1
 gaikotu_lv7:-DGAIKOTU_LV7=1
+gaikotu_pair_lv7:-DGAIKOTU_LV7=1 -DPAIR_LEVEL=7 -DPAIR_CAP=0 -DGAIKOTU_PAIR_SEARCH
+"
+
+# Standalone matcher builds remain available for debugging.
+BRANCH_VARIANTS[gaikotu_pair]="
+gaikotu_pair_lv6:-DPAIR_LEVEL=6 -DPAIR_CAP=0
+gaikotu_pair_lv6_cap:-DPAIR_LEVEL=6 -DPAIR_CAP=1
+gaikotu_pair_lv7:-DPAIR_LEVEL=7 -DPAIR_CAP=0
 "
 
 # 未定義ブランチ用フォールバック
@@ -105,13 +113,26 @@ while read -r line; do
 
   echo "==> Building ${BRANCH_NAME} / ${variant}"
 
-  emcc "${SRC_FILES[@]}" \
+  sources=("${SRC_FILES[@]}")
+  if [[ $variant == gaikotu_pair_* ]]; then
+    sources=(Pair.cpp camera.cpp)
+    defines+=" -DPAIR_WEB -DPAIR_PRE=0"
+  fi
+  emcc "${sources[@]}" \
     ${defines} \
     "${EMCC_FLAGS[@]}" \
     -o "${out_dir}/emulator.js"
 
+  # ALL groups modules by branch. Publish 1vs2 as its own selection while
+  # keeping all artifacts in this checkout's CI cache directory.
+  group="$BRANCH_NAME"
+  label="$variant"
+  if [[ $BRANCH_NAME == gaikotu_new_arugo && $variant == gaikotu_pair_lv7 ]]; then
+    group=gaikotu_pair_new_arugo
+    label='がいこつ×2 Lv7（バンダナ）'
+  fi
   manifest_entries+=(
-    "{\"id\":\"${variant}\",\"label\":\"${variant}\",\"branch\":\"${BRANCH_NAME}\",\"module\":\"branches/${BRANCH_NAME}/${variant}/emulator.js\",\"defaultThreads\":4}"
+    "{\"id\":\"${variant}\",\"label\":\"${label}\",\"branch\":\"${group}\",\"module\":\"branches/${BRANCH_NAME}/${variant}/emulator.js\",\"defaultThreads\":4}"
   )
 done <<< "${variants}"
 

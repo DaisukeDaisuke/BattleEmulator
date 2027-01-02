@@ -1,10 +1,18 @@
 # がいこつ戦 — gaikotu_new_arugo
 
+## Lv7 バンダナ・がいこつ2体
+
+`gaikotu_new_arugo` の通常ビルドで `gaikotu_pair_lv7` も生成する。配信先ディレクトリは共通だが、Frontend の構成名は `gaikotu_pair_new_arugo`。単体の 1vs1 ALL には参加しない。
+
+`Pair.cpp` に `-DGAIKOTU_PAIR_SEARCH` を付けると、Lv7・バンダナ用の勝利探索を有効にする。Aを先に攻撃し、倒した後はBを攻撃する。各個体の初期HPは独立に34～42。攻撃、ドラゴン斬り、ホイミ、やくそう、防御から、観測で区別できない全候補で勝てる手を追加16ターン・10万遷移・ブラウザでは約1.47秒を上限に反復深化で探す。分岐前の共通手までを表示し、次の観測で再探索する。予算内に手が見つからなかった場合は勝利不能を意味しない。
+
+ブラウザ入力例（時分秒を除く）：`herbs=6 hp=32 mp=15 pair pre 25 13/1001 13 1 15 26 38`。`pre` は先制時だけ。各ターンの行動IDと表示値を順に並べ、`/` で区切る。敵Aは1・181、Bは1001・1181、個体未読は2001・2181。防御の値は0、未読の回復量は `?`。初期HP・MP・やくそうの指定は省略可。
+
 ## v6 自動デバッグ君向けネイティブアダプター
 
 `Pair.cpp` は単体・2体のOCR履歴照合用。従来の単体版CLIとWASMは従来通り。`camera/build_freecam_fast_generated.mjs` をNodeで実行後、`Pair.cpp camera.cpp` をC++20・`-ffp-contract=off` でビルドする（`BattleEmulator.cpp` は取り込み済み）。`-DPAIR_LEVEL=6 -DPAIR_CAP=0 -DPAIR_PRE=0` でレベル、皮のぼうし、先制を指定し、単体は `-DPAIR_SINGLE` を追加。
 
-`caller lo hi budgetMs input command...` は半開区間で照合。`input` は `敵列-味方列-行動ID 表示値 .../次のメニュー...`。Bの行動IDには1000を加算し、回復は上限適用後。候補の敵HPは各34～42。特定後の指示は勝利探索でなくA優先の通常攻撃。`-DERU_REPLAY -DPAIR_HP_A=36 -DPAIR_HP_B=36`（単体時Bは0）で診断専用の `replay seed command[:endC]...` を生成。`endC` は16進、カメラ候補の選別にのみ使用する。
+`caller lo hi budgetMs input command...` は半開区間で照合。`input` は `敵列-味方列-行動ID 表示値 .../次のメニュー...`。Bの行動IDには1000を加算し、回復は上限適用後。候補の敵HPは各34～42。特定後は `GAIKOTU_PAIR_SEARCH` 有効時に探索した共通手を返し、未発見時と無効時は従来のA優先通常攻撃に戻る。`-DERU_REPLAY -DPAIR_HP_A=36 -DPAIR_HP_B=36`（単体時Bは0）で診断専用の `replay seed command[:endC]...` を生成。`endC` は16進、カメラ候補の選別にのみ使用する。
 
 ## 従来の単体版
 
@@ -20,7 +28,7 @@ BRANCH_NAME=gaikotu_new_arugo OUTPUT_DIR="$PWD/dist" bash webassembly/build.sh
 bash webassembly/build.sh --branch gaikotu_new_arugo --output "$PWD/dist"
 ```
 
-`dist/branches/gaikotu_new_arugo/manifest.json` と `gaikotu_lv6/emulator.js`、`gaikotu_lv7/emulator.js` を生成する。各モジュールはSINGLE_FILE。`Frontend` の配信リストやOCR辞書はこのブランチからは変更しない。
+`dist/branches/gaikotu_new_arugo/manifest.json` と `gaikotu_lv6`、`gaikotu_lv6_cap`、`gaikotu_lv7`、`gaikotu_pair_lv7` の各 `emulator.js` を生成する。各モジュールはSINGLE_FILE。`Frontend` の配信リストやOCR辞書はこのブランチからは変更しない。
 
 `Frontend/public/worker.js` と同じ8関数を公開。`wasm_prepare_input` に時分秒を除いた入力を渡す。成功は1（resultIndex=0）、失敗は0で `wasm_get_last_error` に理由を返す。`wasm_bruteforce_range(index,start,end)` は半開区間を照合し、一意の場合のみseedを返す。各呼び出しで件数と処理数をリセットし、複数variantの重複排除用に一致seedを10進で出力する。`wasm_get_found_seeds`、`wasm_get_turn_processed`、`wasm_get_found_turn`、`wasm_get_input_turns(index)` で件数等を取得。敵だけを観測した最終ターンは主人公入力待ち。`wasm_search_dump(index,seed,numThreads,dropbug)` の文字列はモジュールが所有する。並列分割はWorker側、ドロップ調整なし。
 

@@ -146,30 +146,57 @@ void present(const BE::CameraState& parent,const Duo& after,const Turn& t,Nodes&
 using Observation=std::vector<std::pair<int,int>>;
 Observation visible(const Turn& t) {
     Observation obs;
-    for (int i=0;i<t.count;i++) obs.emplace_back(t.actions[i].id(),t.actions[i].amount());
+    for (int i=0;i<t.count;i++) {
+        const auto& a=t.actions[i];
+#if defined(PAIR_WEB) && !defined(GAIKOTU_PAIR_SEARCH)
+        // Standalone browser matcher uses unsuffixed IDs.
+        obs.emplace_back(a.event.action,a.amount());
+#else
+        obs.emplace_back(a.id(),a.amount());
+#endif
+    }
     return obs;
 }
 #ifndef ERU_REPLAY
 // Walk lower bands only at a half/quarter/KO boundary, never once per HP pair.
-bool match(const Duo& before,const BE::CameraState& cam,const std::vector<BE::Action>& commands,
-           const std::vector<Observation>& obs,size_t turn) {
-    if (before.s.finished() || !before.s.selectable(commands[turn])) return false;
-    auto band=before;
+template<class Visit>
+bool walkBands(Duo band,BE::Action command,Visit visit) {
+    if (!band.s.selectable(command)) return false;
     for (;;) {
         auto after=band;
-        const auto t=prepare(after,commands[turn]);
-        if (visible(t)==obs[turn]) {
-            if (turn+1==commands.size()) return true;
-            if (!after.s.finished()) {
-                Nodes children;
-                present(cam,after,t,children);
-                for (const auto& child:children) if (match(child.d,child.cam,commands,obs,turn+1)) return true;
-            }
-        }
+        const auto t=prepare(after,command);
+        if (visit(after,t)) return true;
         if (t.lower<=band.s.minMaxHp) return false;
         band.s.enemyHp-=band.s.maxEnemyHp-t.lower+1;
         band.s.maxEnemyHp=t.lower-1;
     }
+}
+bool matches(const Turn& t,const Observation& obs) {
+#ifdef GAIKOTU_PAIR_SEARCH
+    if (size_t(t.count)!=obs.size()) return false;
+    for (int i=0;i<t.count;++i) {
+        const auto [id,amount]=obs[i];
+        const auto& a=t.actions[i];
+        // 2000+action means the A/B suffix could not be read.
+        if (id!=a.id() && id!=2000+a.event.action) return false;
+        if (amount>=0 && amount!=a.amount()) return false;
+    }
+    return true;
+#else
+    return visible(t)==obs;
+#endif
+}
+bool match(const Duo& before,const BE::CameraState& cam,const std::vector<BE::Action>& commands,
+           const std::vector<Observation>& obs,size_t turn) {
+    return walkBands(before,commands[turn],[&](const Duo& after,const Turn& t) {
+        if (!matches(t,obs[turn])) return false;
+        if (turn+1==commands.size()) return true;
+        if (after.s.finished()) return false;
+        Nodes children;
+        present(cam,after,t,children);
+        for (const auto& child:children) if (match(child.d,child.cam,commands,obs,turn+1)) return true;
+        return false;
+    });
 }
 std::vector<Observation> parse(std::string text) {
     // The first two fields are v5's side lists. The third preserves exact OCR
@@ -190,6 +217,12 @@ std::vector<Observation> parse(std::string text) {
 #endif
 }
 
+#ifdef GAIKOTU_PAIR_SEARCH
+#include "PairSearch.h"
+#endif
+#ifdef PAIR_WEB
+#include "webassembly/PairApi.h"
+#else
 int main(int argc,char** argv) try {
     camera::ScopedRow4Search policy;
     const Node root{initial(),initialCamera()};
@@ -244,8 +277,18 @@ int main(int argc,char** argv) try {
         if (match(root.d,root.cam,commands,obs,0)) { ++hits; seed=x; }
     }
     std::cout<<"{\"hits\":"<<hits<<",\"seed\":"<<(hits==1?seed:0);
-    if (hits==1 && std::stoi(argv[3])) std::cout<<",\"status\":\"next\",\"policy\":\"focus-A\",\"packed\":25";
-    else std::cout<<",\"status\":\""<<(hits==1?"matched":hits?"multiple":"range")<<'"';
+    if (hits==1 && std::stoi(argv[3])>0) {
+#ifdef GAIKOTU_PAIR_SEARCH
+        uint64_t transitions=0;
+        BE::Action next=BE::NONE;
+        searchPair(root.d,seed,commands,obs,transitions,std::stoi(argv[3]),&next);
+        std::cout<<",\"transitions\":"<<transitions;
+        if (next!=BE::NONE) std::cout<<",\"status\":\"next\",\"verified\":true,\"partial\":true,\"packed\":"<<next;
+        else
+#endif
+        std::cout<<",\"status\":\"next\",\"policy\":\"focus-A\",\"packed\":25";
+    } else std::cout<<",\"status\":\""<<(hits==1?"matched":hits?"multiple":"range")<<'"';
     std::cout<<"}\n";
 #endif
 } catch (const std::exception& e) { std::cerr<<e.what()<<'\n'; return 2; }
+#endif
