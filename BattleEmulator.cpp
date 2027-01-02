@@ -729,6 +729,7 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
 								}
 							}
 						} else if (mode != -1 && mode != -2) {
+							if ((action == HEAL || action == MIDHEAL) && damages[exCounter++] != -action) return false;
 							if (action == FULLHEAL) {
 								if (damages[exCounter++] != InputBuilder::TYPE_FULLHEAL) {
 									return false;

@@ -437,12 +437,22 @@ namespace {
 					break;
 				}
 				const char *token = argv[tokenIndex++];
-				if (isMatchStrWithTrim(token, "x") || isMatchStrWithTrim(token, "u")) {
+				if (isMatchStrWithTrim(token, "x") || isMatchStrWithTrim(token, "u") || isMatchStrWithTrim(token, "def")) {
 					enemyConsecutive += enemyActions;
 					pla(enemyConsecutive, aActions, aActionsIndex, EnemyPresent);
 					enemyActions = 0;
 					aActions[aActionsIndex++] = isMatchStrWithTrim(token, "u")
-						? BattleEmulator::DOUBLE_UP : BattleEmulator::FLEE_ALLY;
+						? BattleEmulator::DOUBLE_UP
+						: isMatchStrWithTrim(token, "def") ? BattleEmulator::DEFENCE : BattleEmulator::FLEE_ALLY;
+					allyPresent = true;
+					foundTurnOffset = 0;
+				} else if (isMatchStrWithTrim(token, "heal") || isMatchStrWithTrim(token, "midheal")) {
+					enemyConsecutive += enemyActions;
+					pla(enemyConsecutive, aActions, aActionsIndex, EnemyPresent);
+					enemyActions = 0;
+					const int action = isMatchStrWithTrim(token, "heal") ? BattleEmulator::HEAL : BattleEmulator::MIDHEAL;
+					aActions[aActionsIndex++] = action;
+					values[counter2++] = -action; // Cast marker, not a damage amount.
 					allyPresent = true;
 					foundTurnOffset = 0;
 				} else if (isMatchStrWithTrim(token, "h") || isMatchStrWithTrim(token, "ah")) {
@@ -519,12 +529,11 @@ namespace {
 
 					foundTurnOffset = 0;
 
-					// 味方行動の条件（今回は prefix == 'a' が味方とする）
-					if (prefix == 'a') {
+					if (prefix == 'a' || prefix == 'm') {
 						enemyConsecutive += enemyActions;
 						pla(enemyConsecutive, aActions, aActionsIndex, EnemyPresent);
 						enemyActions = 0;
-						aActions[aActionsIndex++] = BattleEmulator::ATTACK_ALLY;
+						aActions[aActionsIndex++] = prefix == 'm' ? BattleEmulator::MULTITHRUST : BattleEmulator::ATTACK_ALLY;
 						values[counter2++] = InputBuilder::TYPE_ATTACK_ALLY;
 						values[counter2++] = tmp;
 						allyPresent = true;
