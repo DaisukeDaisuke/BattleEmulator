@@ -119,7 +119,7 @@ public:
                      const std::uint8_t *slot1ChildCounts,
                      const std::uint16_t *slot1LastChildActionIds,
                      int actionCount, uint64_t *NowState, bool preemptive, bool bakuti,
-                     bool traceBoundaries = false);
+                     bool traceBoundaries = false, const bool *reflected = nullptr);
 
 #if defined(gerunikku)
     static void SetDebugCapture(bool enabled) noexcept;

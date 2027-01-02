@@ -491,7 +491,7 @@ void camera::Main(int *position, const int32_t *actions, const BattleActorRef *a
                   const std::uint8_t *slot1ChildCounts,
                   const std::uint16_t *slot1LastChildActionIds,
                   const int actionCount, uint64_t *NowState, bool preemptive1, bool bakuti,
-                  const bool traceBoundaries) {
+                  const bool traceBoundaries, const bool *reflected) {
     (void)preemptive1;
     (void)bakuti;
     gUnresolvedCamera = false;
@@ -813,7 +813,7 @@ void camera::Main(int *position, const int32_t *actions, const BattleActorRef *a
         }
         if (trackingCameraDecision.bactOpcode4fModeMask != 0) {
             (void)ApplyBactOpcode4fPostTrackingEffects(
-                trackingCameraDecision, runtimeTargetId, runtimeActorId
+                trackingCameraDecision, runtimeTargetId, runtimeActorId, reflected && reflected[i]
             );
         }
         if (placements) (void)ApplyMinedCameraPlacementBounds(placements, 0, runtimeActorId, runtimeTargetId);
@@ -885,8 +885,10 @@ void camera::onFreeCameraMove(int *position, bool forced, uint64_t *state, bool 
     *state = (*state & ~UINT64_C(0xf00)) | (next << 8);
 }
 
-void baramos::playCamera(int *position, const int *actions, int count, Player *players,
+void baramos::playCamera(int *position, const BattleResult &turn, Player *players,
                          uint64_t *state, bool trace) {
+    const auto *actions = turn.actions.data();
+    const int count = turn.position;
     constexpr auto capacity = BattleResult{}.actions.size();
     if (count <= 0 || static_cast<std::size_t>(count) > capacity) return;
 
@@ -916,6 +918,6 @@ void baramos::playCamera(int *position, const int *actions, int count, Player *p
         }
     }
     camera::Main(position, actions, actors.data(), targets.data(), nullptr, nullptr,
-                 count, state, false, false, trace);
+                 count, state, false, false, trace, turn.reflected.data());
     camera::UnbindRuntimeState();
 }

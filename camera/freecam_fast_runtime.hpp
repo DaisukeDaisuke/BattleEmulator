@@ -1841,7 +1841,8 @@ inline constexpr std::int32_t kCameraActorWorldBound = INT32_C(0x6000);
 [[nodiscard]] inline bool ApplyBactOpcode4fPostTrackingEffects(
     const TrackingCameraDecision& tracking,
     const std::uint16_t targetId,
-    const std::uint16_t actorId = kInvalidBattleActor
+    const std::uint16_t actorId = kInvalidBattleActor,
+    const bool reflected = false
 ) noexcept {
     const std::uint8_t modeMask = tracking.bactOpcode4fModeMask;
     // The executed 0x4F instruction belongs to the presentation program that
@@ -1875,7 +1876,9 @@ inline constexpr std::int32_t kCameraActorWorldBound = INT32_C(0x6000);
             const auto id = state.presentationActors[i].actorId;
             if (id < 4 && id != targetId) return true;
         }
-        const auto index = FindPresentationActorIndex(targetId);
+        // Reflected Kaboom centers the caster, not the original target.
+        // This changes the overlap test for the next free-camera selector.
+        const auto index = FindPresentationActorIndex(reflected ? actorId : targetId);
         if (index >= state.presentationActorCount) return false;
         auto& target = state.presentationActors[index];
         target.battleWorldX = 0;

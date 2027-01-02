@@ -112,9 +112,14 @@ BattleResult B::resolve(Player *players, int *position, int command) {
                 action = INACTIVE_ENEMY;
             ++*position;
             if (locked && !boss.rage && singleTarget(action)) ++*position;
-            const auto effect = baramos::enemyAction(action, position, players);
+            // Only regular attacks can repeat in Baramos's two action slots.
+            const bool combo = i != firstEnemyIndex && action == ATTACK_ENEMY &&
+                turn.actions[firstEnemyIndex] == ATTACK_ENEMY && turn.damages[firstEnemyIndex] > 0;
+            const auto effect = baramos::enemyAction(action, position, players, combo);
+            if (effect.reflected)
+                baramos::checkHpThreshold(position, boss, boss.hp, boss.hp - effect.amount);
             Player::reduceHp(effect.reflected ? boss : hero, effect.amount);
-            turn.record(action, effect.amount);
+            turn.record(action, effect.amount, effect.reflected);
             if (hero.hp && boss.hp) {
                 ++*position;
                 if (boss.rage && --boss.rageTurns <= 0) boss.rage = false;
@@ -126,5 +131,5 @@ BattleResult B::resolve(Player *players, int *position, int command) {
 }
 
 void B::finish(Player *players, int *position, uint64_t *state, const BattleResult &turn) {
-    baramos::playCamera(position, turn.actions.data(), turn.position, players, state, false);
+    baramos::playCamera(position, turn, players, state, false);
 }

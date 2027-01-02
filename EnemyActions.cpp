@@ -58,7 +58,7 @@ Effect spell(int *position, Player &hero, bool kafrizz) {
 }
 } // namespace
 
-Effect enemyAction(int id, int *position, Player *players) {
+Effect enemyAction(int id, int *position, Player *players, bool combo) {
     Player &hero = players[0];
     const Player &boss = players[1];
     *position += 2; // 0216139c, 021613b0
@@ -76,7 +76,7 @@ Effect enemyAction(int id, int *position, Player *players) {
             const int damage = id == B::CRITICAL_ATTACK
                 ? int(boss.defaultATK * lcg::floatRand<85, 95, 100>(position))
                 : random_scale::attackDamage(2 * boss.atk - hero.def, rolls.spreadUnit, rolls.attack);
-            return hit(position, hero, avoided ? 0 : damage, true);
+            return hit(position, hero, avoided ? 0.0f : damage * (combo ? 1.2f : 1.0f), true);
         }
         case B::MERA_ZOMA:
         case B::KABOOM:

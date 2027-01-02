@@ -8,7 +8,10 @@ struct BattleResult {
     std::array<int, 3> actions{};
     std::array<int, 3> damages{};
 
-    void record(int action, int amount) {
+    std::array<bool, 3> reflected{};
+
+    void record(int action, int amount, bool reflection = false) {
+        reflected[position] = reflection;
         actions[position] = action;
         damages[position] = amount;
         ++position;

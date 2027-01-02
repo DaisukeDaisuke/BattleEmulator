@@ -19,12 +19,6 @@ void rollCharge(int *position, Player &hero) {
     }
 }
 
-// 021eb858: Baramos's packed triggers are 17 (50%) and 18 (75%). HP
-// thresholds, recovery and criticals roll but cannot start either one.
-void rageRolls(int *position, const Player &boss) {
-    *position += boss.rage ? 1 : 2;
-}
-
 float tension(int amount, int level) {
     constexpr float factors[] = {1.0f, 1.5f, 2.5f, 4.0f, 6.0f};
     return amount * factors[level] + 6 * level;
@@ -50,7 +44,6 @@ int spearAttack(int id, int *position, Player &hero, const Player &boss) {
     const auto critThreshold = multi ? (hits == 4 ? fourHitCrit : threeHitCrit)
                                      : (id == B::ATTACK_ALLY ? attackCrit : thrustCrit);
     const int level = std::exchange(hero.TensionLevel, 0);
-    const int maxHp = int(boss.maxHp);
     int total = 0;
     bool anyCritical = false;
     for (int i = 0; i < hits; ++i) {
@@ -78,8 +71,7 @@ int spearAttack(int id, int *position, Player &hero, const Player &boss) {
         total += damage;
         const int after = boss.hp - total;
         if (after <= 0) return total;
-        if ((before * 2 >= maxHp && after * 2 < maxHp) ||
-            (before * 4 >= maxHp && after * 4 < maxHp)) rageRolls(position, boss);
+        checkHpThreshold(position, boss, before, after);
     }
     if (anyCritical) rageRolls(position, boss);
     rollCharge(position, hero);
