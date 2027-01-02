@@ -838,7 +838,7 @@ constexpr auto chargeTenths = [] {
     return table;
 }();
 
-constexpr double Enemy_TensionTable[4] = {1.3, 2.0, 3.0, 4.5}; //一部の敵は特殊テンションテーブルを倍率として使う
+constexpr float Enemy_TensionTable[4] = {1.3f, 2.0f, 3.0f, 4.5f}; //一部の敵は特殊テンションテーブルを倍率として使う
 
 
 int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, int attacker, int defender,
@@ -1968,8 +1968,9 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                 //1*(1+(30/10))で4ダメージが保証されるけど、事前に計算して定数にしとく。
                 if (players[attacker].TensionLevel != 0) {
                     //TODO ダメージが正しいか調べる 特殊県産式の引数も調べる https://dragonquest9.com/?%E3%83%80%E3%83%A1%E3%83%BC%E3%82%B8%E3%81%AB%E3%81%A4%E3%81%84%E3%81%A6#tension
-                    tmp *= Enemy_TensionTable[players[attacker].TensionLevel - 1];
-                    tmp += (players[attacker].TensionLevel * 4); //4 = 1*(1+(30/10))
+                    // 単精度で乗算してから加算する。例: 90 × 1.3f は117未満。
+                    const int level = players[attacker].TensionLevel;
+                    tmp = static_cast<float>(tmp) * Enemy_TensionTable[level - 1] + level * 4;
                     players[attacker].TensionLevel = 0;
                 }
 
