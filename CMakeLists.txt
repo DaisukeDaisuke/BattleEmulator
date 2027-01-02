@@ -1,0 +1,16 @@
+cmake_minimum_required(VERSION 3.20)
+project(hagure LANGUAGES CXX)
+find_program(NODE node REQUIRED)
+set(CAM ${CMAKE_CURRENT_SOURCE_DIR}/camera)
+file(GLOB TABLES CONFIGURE_DEPENDS ${CAM}/*.bin ${CAM}/*.csv)
+add_custom_command(OUTPUT ${CAM}/freecam_fast_generated.hpp ${CAM}/freecam_class_generated.hpp ${CAM}/freecam_paint_generated.hpp
+    COMMAND ${NODE} build_freecam_fast_generated.mjs WORKING_DIRECTORY ${CAM}
+    DEPENDS ${CAM}/build_freecam_fast_generated.mjs ${TABLES} VERBATIM)
+add_executable(hagure main.cpp WebApi.cpp BattleEmulator.cpp camera.cpp ${CAM}/freecam_fast_generated.hpp)
+target_compile_features(hagure PRIVATE cxx_std_20)
+target_compile_definitions(hagure PRIVATE DEBUG_TRACE_BOUNDARIES=1)
+if(MSVC)
+    target_compile_options(hagure PRIVATE /utf-8 /fp:strict)
+else()
+    target_compile_options(hagure PRIVATE -ffp-contract=off)
+endif()
