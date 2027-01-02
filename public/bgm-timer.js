@@ -19,7 +19,9 @@
         ['gureinaru', 1330.6], ['goreonn', 1139.7], ['gerunikku1', 1333.5],
         ['gilyumei1', 1144.5], ['ganasadai1', 1145.5], ['ganasadai2', 1251.2],
         ['erugiosu1', 1133.4], ['goreonn2', -748.0], ['gerunikku2', -723.8],
-        ['gilyumei2', -745.0], ['baruborosu', 1393.9], ['erugiosu', 1384.6]
+        ['gilyumei2', -745.0], ['baruborosu', 1393.9], ['erugiosu', 1384.6],
+        // v10 バラモス.dst, same five delays: first write precedes onset by 742.7–748.6 ms.
+        ['barabosu', -745.6]
     ]);
     // Normal battle music alone is not enough to identify a timed encounter.
     const encounterLagMs = new Map([
@@ -173,8 +175,10 @@
                 // Audio-only users still get an immediate estimate. OCR can later
                 // distinguish a rematch or replace a stale emulator selection.
                 const selected = window.getVisionBattleEmulator?.();
+                // A scene-specific fingerprint (Baramos) takes precedence over the selection.
                 // Both Gyumei fights share one branch but have distinct variant IDs.
-                pending.provisionalLagMs = bossLagMs.get(selected?.id?.split('_')[0])
+                pending.provisionalLagMs = bossLagMs.get(data.kind)
+                    ?? bossLagMs.get(selected?.id?.split('_')[0])
                     ?? bossLagMs.get(selected?.branch?.split('_')[0]) ?? meanBossLagMs;
                 applySample(pending, pending.provisionalLagMs);
             };

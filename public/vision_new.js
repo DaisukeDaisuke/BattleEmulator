@@ -255,7 +255,8 @@ const VisionNew = (() => {
         gilyumei2:   ['ギュメイ将軍',        106, .55, .54, .53, .50],
         goreonn2:    ['ゴレオン将軍',        103, .56, .52, .70, .51],
         baruborosu:  ['闇竜バルボロス',       99, .50, .55, .54, .50],
-        barabosu:    ['バラモス',             100, .55, .51, .55, .51],
+        // v10 バラモス.dst: floor around 76–98, spell and breath effects around 18–46.
+        barabosu:    ['バラモス',              58, .69, .54, .59, .43],
         gaikotu:     ['がいこつ',              90, .55, .51, .55, .51],
         metaru:      ['メタルスライム',       96, .60, .51, .53, .49], // Same floor as Panderm.
         metalBros:   ['メタルブラザーズ',     80, .55, .30, .53, .48],
