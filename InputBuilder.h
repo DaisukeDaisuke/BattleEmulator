@@ -22,7 +22,7 @@ public:
     static constexpr int TYPE_MULTITHRUST = -9;
     static constexpr int TYPE_INACTIVE = -11;
     static constexpr int TYPE_EERIE_LIGHT = -12;
-    static constexpr int TYPE_WEB = -12;
+    static constexpr int TYPE_WEB = -13;
 
     static constexpr char PREFIX_SPECIAL_MEDICINE = 'h';
     static constexpr char PREFIX_ATTACK = 't';

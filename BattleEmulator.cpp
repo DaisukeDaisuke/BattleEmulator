@@ -605,13 +605,6 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                                 if (damages[exCounter] == InputBuilder::TYPE_WEB) {
                                     exCounter++;
                                 }
-                                if (damages[exCounter] == InputBuilder::TYPE_INACTIVE) {
-                                    if (players[0].inactive) {
-                                        exCounter++;
-                                    } else {
-                                        return false;
-                                    }
-                                }
                             } else if (!damage_source::matches(damages[exCounter++], basedamage, enemyAction, true)) {
                                 return false;
                             }
@@ -674,6 +667,8 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                         }
                     }
 
+                    // y は選択コマンドではなく、味方の行動時点で糸が効いていたという観測。
+                    if (mode >= 0 && action == INACTIVE_ALLY && !players[0].inactive) return false;
                     if (players[0].inactive) {
                         players[0].inactive = false;
                         players[0].defence = 1.0;
@@ -753,7 +748,7 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                     } else {
                         Player::reduceHp(players[1], basedamage);
 
-                        if (mode != -1 && mode != -2 && action != DEFENCE && action != MAGIC_WATER) {
+                        if (mode != -1 && mode != -2 && action != DEFENCE && action != MAGIC_WATER && action != DOUBLE_UP) {
                             if (!Player::isPlayerAlive(players[1]) && !allyInputEnded(Gene, genePosition, true)) return false;
                             if (damages[exCounter] == InputBuilder::TYPE_PSYCHE_UP_ALLY) {
                                 if (action != PSYCHE_UP_ALLY) {
@@ -773,8 +768,8 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                                     startTurn = counterJ;
                                     return true;
                                 }
-                            } else if (damages[exCounter] == InputBuilder::TYPE_PSYCHE_UP_ALLY) {
-                                if (action != PSYCHE_UP_ALLY) {
+                            } else if (damages[exCounter] == InputBuilder::TYPE_INACTIVE) {
+                                if (action != INACTIVE_ALLY) {
                                     return false;
                                 }
                                 exCounter++;
