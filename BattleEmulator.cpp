@@ -731,7 +731,7 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                     } else {
                         Player::reduceHp(players[1], basedamage);
 
-                        if (mode != -1 && mode != -2) {
+                        if (mode != -1 && mode != -2 && action != DOUBLE_UP && action != DEFENCE) {
                             if (!Player::isPlayerAlive(players[1]) && !allyInputEnded(Gene, genePosition, true)) return false;
                             if (damages[exCounter] == InputBuilder::TYPE_PSYCHE_UP_ALLY) {
                                 if (action != PSYCHE_UP_ALLY) {
