@@ -1035,7 +1035,8 @@ const VisionNew = (() => {
             73:number, 74:'p', 75:number, 76:number, 77:number
         },
         bilyouma_new_arugo: {
-            1:number, 25:attack, 26:'heal', 27:'def', 35:'', 40:'', 50:'h', 54:miracleSlash, 55:'d', 56:'ac', 57:crackle,
+            // Both sleep and waking occupy a hero slot, including a wake caused by a hit.
+            1:number, 25:attack, 26:'heal', 27:'def', 35:'m', 40:'m', 50:'h', 54:miracleSlash, 55:'d', 56:'ac', 57:crackle,
             69:number, 70:'b', 71:'r', 72:'a', 73:dragonSlash, 75:crack, 85:woosh
         },
         zilyadama_new_arugo: {
@@ -1790,12 +1791,12 @@ const VisionNew = (() => {
     // Show the damage without adding a damage token to Gernick's grouped input.
     for (const id of [45, 69, 70]) gernick.actions[id].displayDamage = true;
     const gernickTargets = [null, 'てっこうまじんA', 'ゲルニック将軍', 'てっこうまじんB'];
-    for (const id of [71, 72]) gernick.actions[id].targetNames = gernickTargets;
+    for (const id of [25, 44, 45, 69, 70, 71, 72]) gernick.actions[id].targetNames = gernickTargets;
     gernick.spellTargetFor = text => {
         // A cover message identifies the original target before the spell
         // result names the escort. Only the general has a reflecting barrier.
         if (text.includes('ゲルニック将軍をまもった') || text.includes('光のカベに呪文をはねかえされた')) return 2;
-        const result = /^(ゲルニック将軍|てっこうまじん[ＡＢAB])(?:にはきかなかった|のいきのねをとめた)/.exec(text);
+        const result = /^(?:ミ[スノ][！□])?(ゲルニック将軍|てっこうまじん[ＡＢAB])(?:にはきかなかった|のいきのねをとめた|に[０-９0-9□]*の?ダメージ|はひらりと|はこうげきをはじきかえした)/.exec(text);
         return result ? gernickTargets.indexOf(result[1].normalize('NFKC')) : null;
     };
     gernick.phrases.push('ぶきみなひかり', 'ゲルニック将軍をまもった', 'にはきかなかった', 'のいきのねをとめた', '光のカベに呪文をはねかえされた');
@@ -1980,7 +1981,7 @@ const VisionNew = (() => {
                 if (!wokeOnHit) submit(40);
                 else if (state?.slot > 1 && !acted) submit(46);
             } else if (id === 51) {
-                if (!acted && state?.slot !== 1) submit(51);
+                // A lethal enemy hit ends the battle before the pending hero slot.
                 finishBattle();
             } else {
                 // Enemy-first マダンテ → ひとみ hides 大ぼうぎょ. Only the
@@ -2210,6 +2211,10 @@ const VisionNew = (() => {
             const guarded = counter || (profile && /ひらりと|はじきかえした|ミ[スノ][！□].*ダメージを(?:うけない|あたえられない)/.test(text));
             const key = counter ? 'counter' : guarded ? 'guard' : profile?.actionFor?.(text) ?? text;
             const stable = adjacent && key === previous;
+            // The number tracker can confirm a hit even if the trailing punctuation flickers.
+            // Require the target itself, not the entire result line, to agree twice.
+            const target = adjacent && typeof previous === 'string' && profile?.targetFor?.(text);
+            const sameTarget = target && target === profile.targetFor(previous);
             if (time !== lastTime) {
                 lastTime = time;
                 previous = key;
@@ -2246,8 +2251,7 @@ const VisionNew = (() => {
                     }
                 }
             }
-            const target = damage && stable && profile?.targetFor?.(text);
-            const damageReadings = damage ? {[damage.sum ? 'damage2' : 'damage1']:target ? {...damage, target} : damage} : {};
+            const damageReadings = damage ? {[damage.sum ? 'damage2' : 'damage1']:sameTarget ? {...damage, target} : damage} : {};
             const memoEnded = defeated || (stable && text === 'あはしんでしまった！');
             return {text, candidate, matches, damageReadings, entrance, memoEnded, scene:sceneKeys.get(scene) ?? null};
         }
