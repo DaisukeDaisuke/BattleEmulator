@@ -619,13 +619,6 @@ bool BattleEmulator::Main(int* position, int RunCount, const int32_t Gene[350], 
                                 if (damages[exCounter] == InputBuilder::TYPE_WHIRLWIND) {
                                     exCounter++;
                                 }
-                                if (damages[exCounter] == InputBuilder::TYPE_INACTIVE) {
-                                    if (players[0].isStunned){
-                                        exCounter++;
-                                    } else {
-                                        return false;
-                                    }
-                                }
                             }else if(damages[exCounter] == InputBuilder::TYPE_MAGIC_BARRIER){
                                 if(c != MAGIC_BARRIER){
                                     return false;
@@ -723,6 +716,8 @@ bool BattleEmulator::Main(int* position, int RunCount, const int32_t Gene[350], 
                         }
                     }
 
+                    // 「まだたちあがれない」は突風の直後とは限らず、次の味方枠で表示される。
+                    if (mode >= 0 && action == INACTIVE_ALLY && !players[0].isStunned) return false;
                     if(players[0].isStunned){
                         players[0].isStunned = false;
                         players[0].defence = 1.0;
@@ -807,9 +802,16 @@ bool BattleEmulator::Main(int* position, int RunCount, const int32_t Gene[350], 
                     else{
                         Player::reduceHp(players[1], basedamage);
 
-                        if(mode != -1 && mode != -2 && action != DEFENCE && action != MAGIC_WATER){
+                        if(mode != -1 && mode != -2 && action != DEFENCE && action != MAGIC_WATER && action != DOUBLE_UP){
                             if (!Player::isPlayerAlive(players[1]) && !allyInputEnded(Gene, genePosition, true)) return false;
-                            if(damages[exCounter] == InputBuilder::TYPE_PSYCHE_UP_ALLY){
+                            if (damages[exCounter] == InputBuilder::TYPE_INACTIVE) {
+                                if (action != INACTIVE_ALLY) return false;
+                                if (damages[++exCounter] == -1) {
+                                    startTurn = counterJ;
+                                    return true;
+                                }
+                            }
+                            else if(damages[exCounter] == InputBuilder::TYPE_PSYCHE_UP_ALLY){
                                 if(action != PSYCHE_UP_ALLY){
                                     return false;
                                 }
