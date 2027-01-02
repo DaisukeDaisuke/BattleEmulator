@@ -18,6 +18,7 @@
 struct InputEntry {
     int damage = 0;
     std::vector<int> candidates;
+    bool actionOnly = false; // 味方の行動枠のみ。回避の 0 とは区別する。
 };
 
 /**

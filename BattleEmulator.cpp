@@ -723,7 +723,13 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                     if (action == HEAL || action == MORE_HEAL || action == MIDHEAL ||
                         action == FULLHEAL || action == SPECIAL_MEDICINE || action == GOSPEL_SONG || action ==
                         SPECIAL_ANTIDOTE) {
-                        if (action == SPECIAL_MEDICINE || action == SPECIAL_ANTIDOTE) {
+                        if ((action == HEAL || action == MIDHEAL) && mode != -1 && mode != -2) {
+                            if (damages[exCounter++] != -action) return false;
+                            if (damages[exCounter] == -1) {
+                                startTurn = counterJ;
+                                return true;
+                            }
+                        } else if (action == SPECIAL_MEDICINE || action == SPECIAL_ANTIDOTE) {
                             if (mode != -1 && mode != -2) {
                                 if (damages[exCounter] != InputBuilder::TYPE_PRE_SPECIAL_MEDICINE) {
                                     return false;
@@ -747,7 +753,7 @@ bool BattleEmulator::Main(int *position, int RunCount, const int32_t Gene[350], 
                     } else {
                         Player::reduceHp(players[1], basedamage);
 
-                        if (mode != -1 && mode != -2) {
+                        if (mode != -1 && mode != -2 && action != DEFENCE && action != MAGIC_WATER) {
                             if (!Player::isPlayerAlive(players[1]) && !allyInputEnded(Gene, genePosition, true)) return false;
                             if (damages[exCounter] == InputBuilder::TYPE_PSYCHE_UP_ALLY) {
                                 if (action != PSYCHE_UP_ALLY) {
