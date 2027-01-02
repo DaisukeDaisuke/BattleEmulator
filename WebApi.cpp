@@ -76,22 +76,22 @@ Input parse(std::string_view text) {
     require(in.source.empty() || in.source.size()==in.damage.size(),"発生元とダメージの件数が異なります");
     for(auto& id:in.source) {
         if(id==1034) id=B::MULTITHRUST;
-        require(id==1 || id==201 || id==25 || id==34 || id==44 || id==45 || id==69 || id==70,"不明なダメージ発生元");
+        require(id==1 || id==201 || id==25 || id==34 || id==44 || id==45 || id==69 || id==70 || id==1070,"不明なダメージ発生元");
     }
     const auto n=std::max(player.size(),enemy.size());
     require(n && n<=64 && player.size()+1>=n && enemy.size()+1>=n && in.damage.size()<=n*2,"行動数が不正です（1～64ターン）");
-    auto check=in.initial;
     for(size_t i=0;i<n;i++) {
         int a=i<player.size()?player[i]:0;
         int e=i<enemy.size()?enemy[i]:0;
         require(e==0 || e==B::ATTACK_ENEMY || e==B::IO || e==B::FLEE_ENEMY || e==B::INACTIVE_ENEMY,"不明な敵行動です");
         require(a || e,"両者未行動のターンです");
-        require(i+1==n || (a && e!=B::FLEE_ENEMY && (e || (!i && check.preemptive))),"途中の行動が不足しています");
+        require(i+1==n || (a && e!=B::FLEE_ENEMY && (e || (!i && in.initial.preemptive))),"途中の行動が不足しています");
         if(a) {
-            require(check.selectable(a),"未習得・MP不足・装備不一致または未対応の行動です");
+            require(in.initial.selectable(a),"未習得・MP不足・装備不一致または未対応の行動です");
             ++in.commands;
         }
-        in.turns.push_back({a,e});
+        // A missing final entry is a partial observation, unlike explicit 0.
+        in.turns.push_back({a,i<enemy.size()?e:-1});
     }
     return in;
 }
@@ -101,7 +101,7 @@ bool damageMatches(const B::Event& e,size_t& k) {
         case B::ATTACK_ENEMY: case B::IO: case B::ATTACK_ALLY: case B::THUNDER_THRUST:
         case B::MERCURIAL_THRUST: case B::MULTITHRUST: case B::BEAST_THRUST: case B::VITAL_POINT_THRUST:
             if(k==input.damage.size()) return true; // optional trailing observations
-            if(input.damage[k]!=e.damage || (!input.source.empty() && input.source[k]!=e.action)) return false;
+            if(input.damage[k]!=e.damage || (!input.source.empty() && input.source[k]!=(e.instantDeath?1070:e.action))) return false;
             ++k;
     }
     return true;
@@ -124,17 +124,24 @@ struct Matcher {
         if(!player) {
             if(t.playerFirst || t.enemy.action!=enemy) return false;
             t.player={};
-        } else if(t.player.action!=(player&~B::bareMask) || t.enemy.action!=enemy) return false;
+        } else {
+            if(t.player.action!=(player&~B::bareMask)) return false;
+            if(enemy<0 && t.playerFirst) t.enemy={};
+            else if(t.enemy.action!=enemy) return false;
+        }
         if(!damageMatches(t.playerFirst?t.player:t.enemy,k) || !damageMatches(t.playerFirst?t.enemy:t.player,k)) return false;
         replay[i]=t;
         if(i+1==input.turns.size()) return k==input.damage.size();
         if(s.finished()) return false;
         // Unknown row+4 only branches if the runtime actually requests it.
         // Each path owns its C position, selector flags and roster state.
+        unsigned covered=0;
         for(int choice=-1;choice<4;choice++) {
+            if(choice>=0 && (covered & (1u<<choice))) continue;
             auto next=s;
             views[i+1]=views[i];
             if(!B::present(next,views[i+1],t,choice)) continue;
+            covered|=camera::EquivalentBranchChoices();
             if(match(next,i+1,k)) return true;
             if(choice==-1) break;
         }

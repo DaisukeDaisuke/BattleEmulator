@@ -31,7 +31,7 @@ public:
     static Stats stats(int level);
     struct State {
         int position=1; // next C draw (one-based)
-        int level=25, hp=147, mp=91, enemyHp=7, maxEnemyHp=7;
+        int level=25, hp=147, mp=91, enemyHp=7, maxEnemyHp=7, enemyMp=255;
         int charge=0, scala=0, scalaTurns=0;
         bool preemptive=false, escaped=false, bare=false;
         bool finished() const {return !hp || !enemyHp || escaped;}
@@ -39,7 +39,7 @@ public:
     };
     struct Event {
         int action=0, damage=0, recovered=0;
-        bool critical=false, missed=false;
+        bool critical=false, missed=false, instantDeath=false;
     };
     struct Turn {
         Event player, enemy;

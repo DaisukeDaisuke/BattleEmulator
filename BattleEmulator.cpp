@@ -90,6 +90,7 @@ struct Resolve {
         if(roll(0x21588ec)==0 && roll(0x2158964)<90) e.action=B::INACTIVE_ENEMY;
         skip(0x2159b10); targets();
         if(e.action==B::IO) {
+            s.enemyMp-=5;
             skip(0x2158584); skip(0x21ec6f8); skip(0x2157f58);
             const int base=int(20+range<-5,5>(0x21e88d8));
             e.damage=base*63/100;
@@ -137,17 +138,22 @@ struct Resolve {
                 } else damage=int(attack()*range<95,105,100>(0x20759ec));
             } else if(!miss) damage=roll<2>(0x21e81a0);
             if(miss) damage=0;
-            if(!miss && a==B::VITAL_POINT_THRUST) skip(0x21e4f04);
+            if(!miss && a==B::VITAL_POINT_THRUST) {
+                // JPN 021e4e9c bypasses Death resistance on metal monsters.
+                // Integer rolls 0..12 pass the strict 12.5% check.
+                e.instantDeath=roll(0x21e4f04)<13 || crit;
+            }
             e.critical|=crit;
-            e.damage+=damage;
+            if(!e.instantDeath) e.damage+=damage;
             if(!damage) continue;
             const int before=s.enemyHp;
-            s.enemyHp=std::max(0,before-damage);
+            s.enemyHp=e.instantDeath?0:std::max(0,before-damage);
             if(s.enemyHp && ((2*before>=s.maxEnemyHp && 2*s.enemyHp<s.maxEnemyHp) ||
                              (4*before>=s.maxEnemyHp && 4*s.enemyHp<s.maxEnemyHp))) rage();
             skip(0x2158ac4); skip(0x21e54fc);
         }
-        e.missed=!e.damage;
+        if(e.instantDeath) s.enemyHp=0;
+        e.missed=!e.damage && !e.instantDeath;
         if(e.critical && s.enemyHp) rage();
     }
     void support(B::Event& e) {
@@ -186,6 +192,7 @@ struct Resolve {
         else targets();
         if(a==B::ATTACK_ALLY || thrust(a)) strike(e,hits);
         else if(a==B::ZAKI || a==B::ZARAKI) {
+            // Metal immunity returns at 02157f44 before the hit roll.
             if(a==B::ZAKI) skip(0x21ec6f8);
             e.critical=roll<10000>(0x2158584)<100;
             if(a==B::ZARAKI) skip(0x21ec6f8);
