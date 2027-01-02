@@ -28,6 +28,7 @@ public:
 
 
     void push(int damage, char prefix);
+    void pushAlly(int action, int value = 0) { inputs.push_back({value, {action}}); }
 
     std::vector<ResultStructure> makeStructure();
     void clear();

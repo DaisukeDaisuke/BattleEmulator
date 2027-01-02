@@ -114,10 +114,11 @@ void InputBuilder::generateCombinations(size_t index, ResultStructure current, s
     }
 
 
-    // 逃げるは味方の行動枠だけを消費する。回避の 0 とは区別する。
+    // ダメージ入力のないコマンドは味方の行動枠だけを消費する。回避の 0 とは区別する。
     const auto &candidates = inputs[index].candidates;
     if (candidates.size() == 1 && (candidates.front() == BattleEmulator::FLEE_ALLY ||
-                                   candidates.front() == BattleEmulator::DOUBLE_UP)) {
+                                   candidates.front() == BattleEmulator::DOUBLE_UP ||
+                                   candidates.front() == BattleEmulator::DEFENCE)) {
         current.Aactions[current.AactionsCounter++] = candidates.front();
         return generateCombinations(index + 1, current, results);
     }
