@@ -533,7 +533,9 @@ namespace {
                             int damages[350]) {
         int *position = new int(1);
         auto *nowState = new uint64_t(0);
-        int maxElement = 350;
+        constexpr int maxElement = 350;
+        // The last observation can be an enemy hit before the next ally command.
+        const int scanTurns = turns < maxElement ? turns + 1 : maxElement;
         for (uint64_t seed = start; seed < end; ++seed) {
             lcg::init(seed);
             (*nowState) = 0;
@@ -541,7 +543,7 @@ namespace {
             Player players[2] = {copiedPlayers[0], copiedPlayers[1]};
 
 
-            bool resultBool = BattleEmulator::Main(position, 20, gene, players,
+            bool resultBool = BattleEmulator::Main(position, scanTurns, gene, players,
                                                   nullptr, seed, nullptr, damages,
                                                    maxElement,
                                                    nowState);
