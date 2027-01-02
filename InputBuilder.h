@@ -14,6 +14,8 @@
 class InputBuilder {
 public:
     void push(int damage, char prefix);
+    // Keep the cast in chronological order without consuming a damage value.
+    void pushHeal(int action) { inputs.push_back({-action, {action}}); }
     void clear();
 
     std::vector<ResultStructure> makeStructure();
