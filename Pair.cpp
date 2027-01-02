@@ -148,12 +148,7 @@ Observation visible(const Turn& t) {
     Observation obs;
     for (int i=0;i<t.count;i++) {
         const auto& a=t.actions[i];
-#if defined(PAIR_WEB) && !defined(GAIKOTU_PAIR_SEARCH)
-        // Standalone browser matcher uses unsuffixed IDs.
-        obs.emplace_back(a.event.action,a.amount());
-#else
         obs.emplace_back(a.id(),a.amount());
-#endif
     }
     return obs;
 }
@@ -172,7 +167,7 @@ bool walkBands(Duo band,BE::Action command,Visit visit) {
     }
 }
 bool matches(const Turn& t,const Observation& obs) {
-#ifdef GAIKOTU_PAIR_SEARCH
+#if defined(PAIR_WEB) || defined(GAIKOTU_PAIR_SEARCH)
     if (size_t(t.count)!=obs.size()) return false;
     for (int i=0;i<t.count;++i) {
         const auto [id,amount]=obs[i];

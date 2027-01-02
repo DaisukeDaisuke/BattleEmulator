@@ -14,10 +14,9 @@ int wasm_prepare_input(const char* text) {
     found=0; processed=0;
     try {
         std::istringstream input(text ? text : "");
-        webRoot=initial();
-#ifdef GAIKOTU_PAIR_SEARCH
         BE::Setup setup;
         setup.level=PAIR_LEVEL;
+        setup.leatherCap=PAIR_CAP;
         bool labelled=false;
         while (input>>std::ws && input.peek()>='a' && input.peek()<='z') {
             std::string option;
@@ -36,8 +35,7 @@ int wasm_prepare_input(const char* text) {
                 else throw std::invalid_argument("invalid pair option");
             }
         }
-        webRoot.s=setup.state();
-#endif
+        webRoot={setup.state(),setup.state()};
         for (std::string line; std::getline(input,line,'/');) {
             std::istringstream row(line);
             Observation obs;
@@ -46,21 +44,13 @@ int wasm_prepare_input(const char* text) {
             while (row >> std::ws && !row.eof()) {
                 int id,amount;
                 if (!(row>>id>>std::ws)) throw std::invalid_argument("expected action");
-#ifdef GAIKOTU_PAIR_SEARCH
                 if (row.peek()=='?' && (id==BE::HEAL || id==BE::HERB)) { row.get(); amount=-1; }
-                else
-#endif
-                if (!(row>>amount) || amount<0) throw std::invalid_argument("expected amount");
-#ifdef GAIKOTU_PAIR_SEARCH
+                else if (!(row>>amount) || amount<0) throw std::invalid_argument("expected amount");
                 if (id==BE::FLEE_ALLY) throw std::invalid_argument("pair flee is unsupported");
                 if (id>=0 && id<3000 && (id%1000==BE::ATTACK_ENEMY || id%1000==BE::HELM_SPLITTER)) {
                     if (!labelled && id<1000) id+=2000;
                     ++enemies;
-                }
-#else
-                if (id==BE::ATTACK_ENEMY || id==BE::HELM_SPLITTER) ++enemies;
-#endif
-                else {
+                } else {
                     if (command!=BE::NONE || std::find(BE::commands.begin(),BE::commands.end(),id)==BE::commands.end())
                         throw std::invalid_argument("expected one hero command per turn");
                     command=static_cast<BE::Action>(id);
