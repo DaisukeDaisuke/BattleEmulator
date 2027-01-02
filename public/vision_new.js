@@ -1147,8 +1147,8 @@ const VisionNew = (() => {
             // unmarked spell would silently aim at the general while OCR waits.
             if (action.targetNames && !action.targetNames[target]) break;
             (action.ally ? ally : enemy).push(action.targetNames ? id | (target << 13) : id);
-            if (action.damage) {
-                damages.push(damage);
+            if (action.damage || actionId === 1070) {
+                damages.push(actionId === 1070 ? 0 : damage);
                 // Grouping actions by side loses who dealt each chronological hit.
                 sources.push(action.sourceId ?? id);
             }
@@ -1760,9 +1760,11 @@ const VisionNew = (() => {
     ], true);
     const hagure = getBoss({branch:'hagure_new_arugo'});
     hagure.actions[34].sourceId = 1034;
+    hagure.actions[1070] = {names:{ja:'きゅうしょづき（即死）'}, ally:true, damage:false,
+        commandId:70, sourceId:1070, replaces:70};
     hagure.phrases.push('おどろきとまどっている', 'まだこちらにきづいていない', 'ねらいすました突き',
-        'ダメージをあたえられない', 'みとれている', 'をたおした');
-    hagure.setup = function({register, submit, finishBattle}) {
+        'ダメージをあたえられない', 'みとれている', 'をたおした', 'のいきのねをとめた');
+    hagure.setup = function({register, submit, finishBattle, getBattleState}) {
         let preemptive = false;
         register(text => {
             if (/はぐれメタルは□?(?:おどろきとまどっている|まだこちらにきづいていない)/.test(text)) {
@@ -1770,6 +1772,11 @@ const VisionNew = (() => {
                 return;
             }
             if (text === 'あはしんでしまった！') return finishBattle();
+            if (text.includes('はぐれメタルのいきのねをとめた')) {
+                const last = getBattleState?.().history.at(-1);
+                if (last?.actionId === 70 && last.damage < 0) submit(1070);
+                return finishBattle();
+            }
             const id = this.actionFor(text);
             if (id == null || (!this.actions[id].ally && !/はぐれメタル[はの]/.test(text))) return;
             submit(id);
