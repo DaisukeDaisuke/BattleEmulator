@@ -1282,6 +1282,8 @@ const VisionNew = (() => {
                         // Zaraki announce a kill differently from physical hits.
                         const kill = /^(ゲルニック将軍|てっこうまじん[ＡＢAB])(?:をたおした|のいきのねをとめた)/.exec(text);
                         if (kill) gone.add(kill[1].normalize('NFKC'));
+                        // An instant kill has no damage line, even when an escort covers.
+                        if (kill && text.includes('のいきのねをとめた') && getBattleState?.().history.at(-1)?.actionId === 70) guard();
                         if (gone.size === 3) finishBattle();
                         if (text.includes('あはこんらんしている')) confused = true;
                         const id = this.actionFor(text);
@@ -1674,7 +1676,7 @@ const VisionNew = (() => {
             if (defendCue.test(text)) return 27;
             if (text.includes(failedFlee)) return 53;
             if (text.startsWith('メタルスライムの') && enemyHit[2].test(text)) return 1;
-            if (text.startsWith('メタルスライムは') && text.includes('みとれて')) return 21;
+            if (text.startsWith('メタルスライムは') && (text.includes('みとれて') || mesmerized[2].test(text))) return 21;
             return metaruCues.find(([cue]) => text.startsWith(cue))?.[1] ?? null;
         },
         setup({register, submit, guard, finishBattle}) {
@@ -1933,7 +1935,9 @@ const VisionNew = (() => {
             const id = profile.actionFor(text);
             if (text.includes('ふかいねむりにおそわれた') || id === 35) sleeping = true;
             const wokeOnHit = afterHit;
-            afterHit = sleeping && text.startsWith('あは') && text.includes('のダメージをうけた');
+            // A spell or breath can precede a natural wake on the next turn.
+            afterHit = sleeping && text.startsWith('あは') && text.includes('のダメージをうけた') &&
+                [1, 2, 5, 6, 8].includes(getBattleState?.().history.at(-1)?.actionId);
             if (id == null) return;
             if (id !== 35 && id !== 40 && id !== 51) {
                 if (profile.actions[id].ally) sleeping = false;
