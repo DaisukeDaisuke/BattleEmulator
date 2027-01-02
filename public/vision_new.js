@@ -228,6 +228,7 @@ const VisionNew = (() => {
         gilyumei2:   ['ギュメイ将軍',        106, .55, .54, .53, .50],
         goreonn2:    ['ゴレオン将軍',        103, .56, .52, .70, .51],
         baruborosu:  ['闇竜バルボロス',       99, .50, .55, .54, .50],
+        barabosu:    ['バラモス',             100, .55, .51, .55, .51],
         gaikotu:     ['がいこつ',              90, .55, .51, .55, .51],
         metaru:      ['メタルスライム',       96, .60, .51, .53, .49], // Same floor as Panderm.
         metalBros:   ['メタルブラザーズ',     80, .55, .30, .53, .48],
@@ -1801,6 +1802,13 @@ const VisionNew = (() => {
     registerTextBattle('erugiosu1_new_arugo', [2], [enemyPsyche, skyAttack, laugh, disruptive,
         [161,'バギクロス','バギクロスを',true], [162,'いなずま','いなずまを',true]
     ], lateSoloAlly, true);
+    registerTextBattle('barabosu_new_arugo', [2], [critical, kafrizz, disruptive,
+        [21,'みとれる',/みとれて|はあに[果見□]とれている/,false,{repeatAfterBlank:true}],
+        [72,'イオナズン','イオナズンを',true], [73,'しゃくねつ','しゃくねつ',true]
+    ], [...lateSoloAlly.filter(([id]) => ![22,47,48,49,50].includes(id)),
+        [45,'一閃づき',/一閃づき|いっせんづき|ねらいすました突き/,true],
+        [71,'フバーハ','フバーハを']
+    ], true);
     registerTextBattle('baruborosu_new_arugo', [2], [claws, darkBreath,
         [21,'みとれる',/みとれて|はあに[果見□]とれている/,false,{repeatAfterBlank:true}], [84,'おたけび','おたけびを'], [153,'ドルモーア','ドルモーアを',true],
         [154,'やみのはどう','やみのはどう']
