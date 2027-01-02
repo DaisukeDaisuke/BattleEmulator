@@ -34,6 +34,19 @@ constexpr int Ally_TensionLevel = 1 + static_cast<int>(Ally_Level / 10.0);
 constexpr int shieldGuardP = 9; //盾ガード率 9%
 constexpr double mitoreP = 0.2040;
 
+constexpr int determineTurn(const int level) {
+    return (level >= 10 && level <= 24)
+               ? 6
+               : (level >= 25 && level <= 49)
+                     ? 7
+                     : (level >= 50 && level <= 74)
+                           ? 8
+                           : (level >= 75 && level <= 99)
+                                 ? 9
+                                 : 0;
+}
+constexpr int SpecialChargeTurns = determineTurn(Ally_Level);
+
 
 thread_local int threadTurnProcessed = 0;
 int startTurn = 0;
@@ -1017,7 +1030,7 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                 if (lcg::getPercent<100>(position) < 1) {
                     //0x021edaf4
                     players[attacker].specialCharge = true;
-                    players[attacker].specialChargeTurn = 8;
+                    players[attacker].specialChargeTurn = SpecialChargeTurns;
                 }
             }
 
@@ -1048,7 +1061,7 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                 if (lcg::getPercent<100>(position) < 1) {
                     //0x021edaf4
                     players[attacker].specialCharge = true;
-                    players[attacker].specialChargeTurn = 8;
+                    players[attacker].specialChargeTurn = SpecialChargeTurns;
                 }
             }
             baseDamage = 0;
@@ -1094,7 +1107,7 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                 if (lcg::getPercent<100>(position) < 1) {
                     //0x021edaf4
                     players[attacker].specialCharge = true;
-                    players[attacker].specialChargeTurn = 8;
+                    players[attacker].specialChargeTurn = SpecialChargeTurns;
                 }
             }
             resetCombo(NowState);
@@ -1112,7 +1125,7 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                 if (lcg::getPercent<100>(position) < 1) {
                     //0x021edaf4
                     players[attacker].specialCharge = true;
-                    players[attacker].specialChargeTurn = 8;
+                    players[attacker].specialChargeTurn = SpecialChargeTurns;
                 }
             }
             players[attacker].mp += baseDamage;
@@ -1138,7 +1151,7 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                 if (lcg::getPercent<100>(position) < 1) {
                     //0x021edaf4
                     players[attacker].specialCharge = true;
-                    players[attacker].specialChargeTurn = 8;
+                    players[attacker].specialChargeTurn = SpecialChargeTurns;
                 }
             }
             players[attacker].mp = players[attacker].maxMp;
@@ -1158,7 +1171,7 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                 if (lcg::getPercent<100>(position) < 1) {
                     //0x021edaf4
                     players[attacker].specialCharge = true;
-                    players[attacker].specialChargeTurn = 8;
+                    players[attacker].specialChargeTurn = SpecialChargeTurns;
                 }
             }
             players[attacker].mp += baseDamage;
@@ -1202,7 +1215,7 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
             }
             if (!players[attacker].specialCharge && lcg::getPercent<100>(position) < 1) {
                 players[attacker].specialCharge = true;
-                players[attacker].specialChargeTurn = 8;
+                players[attacker].specialChargeTurn = SpecialChargeTurns;
             }
             resetCombo(NowState);
             break;
@@ -1267,7 +1280,7 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                 if (lcg::getPercent<100>(position) < 1) {
                     //0x021edaf4
                     players[attacker].specialCharge = true;
-                    players[attacker].specialChargeTurn = 8;
+                    players[attacker].specialChargeTurn = SpecialChargeTurns;
                 }
             }
             baseDamage = 0;
@@ -1340,7 +1353,7 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                 if (lcg::getPercent<100>(position) < 1) {
                     // 0x021edaf4
                     players[attacker].specialCharge = true;
-                    players[attacker].specialChargeTurn = 8;
+                    players[attacker].specialChargeTurn = SpecialChargeTurns;
                 }
             }
             resetCombo(NowState);
@@ -1434,7 +1447,7 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
             if (!players[0].paralysis) {
                 if (!players[attacker].specialCharge && lcg::getPercent<100>(position) < 1) {
                     players[attacker].specialCharge = true;
-                    players[attacker].specialChargeTurn = 8;
+                    players[attacker].specialChargeTurn = SpecialChargeTurns;
                 }
             }
             resetCombo(NowState);
@@ -1565,7 +1578,7 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
             if (preEnemyHp > 0) {
                 if (!players[attacker].specialCharge && lcg::getPercent<100>(position) < 1) {
                     players[attacker].specialCharge = true;
-                    players[attacker].specialChargeTurn = 8;
+                    players[attacker].specialChargeTurn = SpecialChargeTurns;
                 }
             }
             //0x021ec6f8が多分の残りの攻撃回数だけ発生する
@@ -1676,7 +1689,7 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                 if (!players[0].paralysis) {
                     if (lcg::getPercent<100>(position) < 1) {
                         players[attacker].specialCharge = true;
-                        players[attacker].specialChargeTurn = 8;
+                        players[attacker].specialChargeTurn = SpecialChargeTurns;
                     }
                 }
             }
@@ -1750,7 +1763,7 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
             if (!players[0].paralysis) {
                 if (!players[attacker].specialCharge && lcg::getPercent<100>(position) < 1) {
                     players[attacker].specialCharge = true;
-                    players[attacker].specialChargeTurn = 8;
+                    players[attacker].specialChargeTurn = SpecialChargeTurns;
                 }
             }
             resetCombo(NowState);
@@ -1769,7 +1782,7 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                 (*position)++; //0x021ed7a8
                 if (lcg::getPercent<100>(position) < 1) {
                     players[attacker].specialCharge = true;
-                    players[attacker].specialChargeTurn = 8;
+                    players[attacker].specialChargeTurn = SpecialChargeTurns;
                 }
             }
             players[0].hasMagicMirror = true;
@@ -1797,7 +1810,7 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                 if (lcg::getPercent<100>(position) < 1) {
                     //0x021edaf4
                     players[attacker].specialCharge = true;
-                    players[attacker].specialChargeTurn = 8;
+                    players[attacker].specialChargeTurn = SpecialChargeTurns;
                 }
             }
 
@@ -1928,7 +1941,7 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                 if (lcg::getPercent<100>(position) < 1) {
                     //0x021ed7a8
                     players[attacker].specialCharge = true;
-                    players[attacker].specialChargeTurn = 8;
+                    players[attacker].specialChargeTurn = SpecialChargeTurns;
                 }
             }
             resetCombo(NowState);
@@ -1946,7 +1959,7 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                 if (lcg::getPercent<100>(position) < 1) {
                     //0x021ed7a8
                     players[attacker].specialCharge = true;
-                    players[attacker].specialChargeTurn = 8;
+                    players[attacker].specialChargeTurn = SpecialChargeTurns;
                 }
             }
             baseDamage = 0;
@@ -1969,7 +1982,7 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                 if (lcg::getPercent<100>(position) < 1) {
                     //0x021edaf4
                     players[attacker].specialCharge = true;
-                    players[attacker].specialChargeTurn = 8;
+                    players[attacker].specialChargeTurn = SpecialChargeTurns;
                 }
             }
             baseDamage = 0;
@@ -1987,7 +2000,7 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                 if (lcg::getPercent<100>(position) < 1) {
                     //0x021ed7a8
                     players[attacker].specialCharge = true;
-                    players[attacker].specialChargeTurn = 8;
+                    players[attacker].specialChargeTurn = SpecialChargeTurns;
                 }
             }
             baseDamage = 0;
@@ -2214,7 +2227,7 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
             if (!players[0].paralysis && !players[0].sleeping && !players[0].inactive) {
                 if (!players[attacker].specialCharge && lcg::getPercent<100>(position) < 1) {
                     players[attacker].specialCharge = true;
-                    players[attacker].specialChargeTurn = 8;
+                    players[attacker].specialChargeTurn = SpecialChargeTurns;
                 }
             }
             resetCombo(NowState);
@@ -2289,7 +2302,7 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
             if (players[defender].hp - baseDamage >= 0) {
                 if (!players[attacker].specialCharge && lcg::getPercent<100>(position) < 1) {
                     players[attacker].specialCharge = true;
-                    players[attacker].specialChargeTurn = 8;
+                    players[attacker].specialChargeTurn = SpecialChargeTurns;
                 }
             }
             resetCombo(NowState);
@@ -2337,7 +2350,7 @@ void BattleEmulator::process7A8(int *position, int baseDamage, Player players[2]
     const int maxHp = static_cast<int>(players[defender].maxHp);
     if (baseDamage * 10 >= maxHp * chargeTenths[roll]) {
         players[defender].specialCharge = true;
-        players[defender].specialChargeTurn = 7; // Lv48: 被弾したターンの後、7ターン継続
+        players[defender].specialChargeTurn = SpecialChargeTurns;
     }
 }
 int BattleEmulator::FUN_0208aecc(int* position, uint64_t* nowState)
