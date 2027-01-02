@@ -55,15 +55,17 @@ const FRAME_TICKS_32 = 280095n;
 const ADVANCED_RADIUS = 32n;
 const INITIAL_PHASE = {center32: -40n * 32n, radius: 32n};
 const SLIME_BRANCH = "slime_new_arugo";
+const HAGURE_BRANCH = "hagure_new_arugo";
 const BURUDOGA_BRANCH = "burudoga_v9_new_arugo";
 // 通常戦闘：メタルスライム単体の録画から推定した +264.46875 ±32 tick。
-// がいこつにも同じ帯を使う。はぐれメタルは戦闘エミュレータ実装後に追加する。
+// がいこつ・はぐれメタルにも同じ帯を使う。
 const NORMAL_BATTLE_PHASE = {center32: 264n * 32n + 15n, radius: 32n};
 const DISTINCT_PHASES = new Map([
     [SLIME_BRANCH, {center32: -4040n * 32n, radius: 48n}],
     ["gaikotu_new_arugo", NORMAL_BATTLE_PHASE],
     ["gaikotu_pair_new_arugo", NORMAL_BATTLE_PHASE],
-    ["metaru_new_arugo", NORMAL_BATTLE_PHASE]
+    ["metaru_new_arugo", NORMAL_BATTLE_PHASE],
+    [HAGURE_BRANCH, NORMAL_BATTLE_PHASE]
 ]);
 // Check the predicted frame and its two neighbors, as in ordinary advanced prediction.
 const PREDICTED_FRAME_RADIUS = 1n;
@@ -2124,7 +2126,8 @@ async function runSearch({rawInput = ui.actionInput.value, seedOnly = false, man
         for (const {foundTurn, inputTurns} of scan.matches) {
             appendLog(`foundTurn=${foundTurn} inputTurns=${inputTurns}`);
         }
-        const waitingForAction = scan.matches.length > 0 && scan.matches.every(m => m.foundTurn > m.inputTurns);
+        const waitingForAction = branch !== HAGURE_BRANCH && scan.matches.length > 0
+            && scan.matches.every(m => m.foundTurn > m.inputTurns);
         // A partial table stays visible but still needs the next observation.
         seedOnly = waitingForAction || (seedOnly && (!advanced || sameCompleteTable));
         if (seedOnly && !sameTable) {
@@ -2141,10 +2144,12 @@ async function runSearch({rawInput = ui.actionInput.value, seedOnly = false, man
         recordSeedMemo(seed, matchType, parsed, input, preciseTimeUnits, timerSample?.autoTimerInternalSec, battle);
         if (seedOnly) return;
 
-        // Slime only matches seeds; its wasm_search_dump always returns an empty string.
-        if (branch === SLIME_BRANCH) {
+        // These branches identify seeds without searching for tactics.
+        if (branch === SLIME_BRANCH || branch === HAGURE_BRANCH) {
+            const slime = branch === SLIME_BRANCH;
             ui.dumpOutput.value = state.lang === "ja"
-                ? "スライム戦はシード照合のみです。" : "Slime supports seed matching only.";
+                ? `${slime ? "スライム" : "はぐれメタル"}戦はシード照合のみです。`
+                : `${slime ? "Slime" : "Liquid Metal Slime"} supports seed matching only.`;
             if (shouldCorrectAutoTimer) applySearchResultAutoTimerCorrection(seed);
             return;
         }

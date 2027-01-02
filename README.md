@@ -7,7 +7,7 @@
 - Algorithmic combinatorial optimization in C++
 - Native and WebAssembly implementations
 - Open source, developed for solo RTA (real-time attack) players
-- 25 battle branches and 34 published configurations
+- 26 battle branches and 35 published configurations
 
 ## What is our goal?
 
@@ -41,7 +41,7 @@ Run the battle emulator on your CPU in your browser!
 The examples already contain a sequence of observed actions and damage values. For Wight Knight and Ragin' Contagion, disable phase filtering to search the entire specified time interval. Morag is a useful example for comparing the full-range and phase-filtered searches.
 
 <details>
-<summary>All supported battles (25 branches, 34 configurations)</summary>
+<summary>All supported battles (26 branches, 35 configurations)</summary>
 
 The battle name links to the C++ implementation. The configuration links to the browser version.
 
@@ -52,6 +52,7 @@ The battle name links to the C++ implementation. The configuration links to the 
 | [なぞの黒騎士](https://github.com/DaisukeDaisuke/BattleEmulator/tree/reokonn_lv8_new_arugo) | [Lv6](https://daisukedaisuke.github.io/BattleEmulator/?emu=reo_lv6) / [Lv7](https://daisukedaisuke.github.io/BattleEmulator/?emu=reo_lv7) / [Lv8](https://daisukedaisuke.github.io/BattleEmulator/?emu=reokonn_v6) | [Lv8・全範囲][knight] |
 | [妖女イシュダル](https://github.com/DaisukeDaisuke/BattleEmulator/tree/yo2_lv5_algorithm_v4) | [標準](https://daisukedaisuke.github.io/BattleEmulator/?emu=isilyudaru_v6) | [位相比較][morag] |
 | [メタルスライム](https://github.com/DaisukeDaisuke/BattleEmulator/tree/metaru_new_arugo) | [1対1](https://daisukedaisuke.github.io/BattleEmulator/?emu=metaru) | |
+| [はぐれメタル](https://github.com/DaisukeDaisuke/BattleEmulator/tree/hagure_new_arugo) | [1対1・Lv25–47・シード照合のみ](https://daisukedaisuke.github.io/BattleEmulator/?emu=hagure) | |
 | [病魔パンデルム](https://github.com/DaisukeDaisuke/BattleEmulator/tree/bilyouma_new_arugo) | [標準](https://daisukedaisuke.github.io/BattleEmulator/?emu=bilyouma_v6) | [全範囲][panderm] |
 | [魔神ジャダーマ](https://github.com/DaisukeDaisuke/BattleEmulator/tree/zilyadama_new_arugo) | [たまはがね](https://daisukedaisuke.github.io/BattleEmulator/?emu=zilyadama_v6_tamahane) / [はがね](https://daisukedaisuke.github.io/BattleEmulator/?emu=zilyadama_v6_hagane) | |
 | [ぬしさま 1](https://github.com/DaisukeDaisuke/BattleEmulator/tree/nusisama1_v2_new_arugo) | [たまはがね](https://daisukedaisuke.github.io/BattleEmulator/?emu=nusisama1_v6_tamahane) / [はがね](https://daisukedaisuke.github.io/BattleEmulator/?emu=nusisama1_v6_hagane) | |

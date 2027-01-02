@@ -131,7 +131,7 @@ const VisionNew = (() => {
     // Bottom screen to the right of the battle (OBS origin 960,0). The HUD
     // uses bold 6x8 digits, not the message font. As for battle text, keep
     // only 2x2 ink counts, zero-padded to the classifier's 12x12 window.
-    const statusCrop = {x:992, y:116, w:224, h:120};
+    const statusCrop = {x:992, y:84, w:224, h:152};
     const statusDigits = new BattleSet({
         0:'344300200200344300000000000000000000', 1:'300000444400000000000000000000000000',
         2:'301400213200330400000000000000000000', 3:'302300220200344300000000000000000000',
@@ -142,6 +142,15 @@ const VisionNew = (() => {
     const statusLabels = new BattleSet({
         HP:'232000020000222000222000220000220000', MP:'322000121000222000222000220000220000'
     });
+    // The small Lv row has its own 7px digits on an 8px grid.
+    const levelDigits = new BattleSet({
+        0:'122000200200222100000000000000000000', 1:'000000322100000000000000000000000000',
+        2:'110100202200220200000000000000000000', 3:'101000210200222100000000000000000000',
+        4:'012000112000223100000000000000000000', 5:'211000220200222100000000000000000000',
+        6:'122000220200212100000000000000000000', 7:'100000202100320000000000000000000000',
+        8:'112000220200222100000000000000000000', 9:'111000220200232100000000000000000000'
+    });
+    const levelLabel = new BattleSet({Lv:'222000002000020000022000000000000000'});
     function readBattleStatus(pixels, channels=4) {
         const {x,y,w,h} = statusCrop;
         if (pixels.length !== w*h*channels) return null;
@@ -183,6 +192,19 @@ const VisionNew = (() => {
             }
             return value;
         }
+        function levelAt() {
+            const ink = sampleCell(39,26,8,6);
+            if (levelLabel.nearest(cols,0,ink).dist > 1) return null;
+            let value = 0;
+            for (const left of [48,56]) {
+                const ink = sampleCell(left,25,7,7);
+                const digit = levelDigits.nearest(cols,0,ink);
+                // Some pairs differ by only two block counts; require an exact match.
+                if (digit.dist) return null;
+                value = value*10 + Number(digit.char);
+            }
+            return value;
+        }
         // Both labels and all digits must fit the same OBS alignment.
         for (dy=-5; dy<=5; dy++) for (dx=-5; dx<=7; dx++) {
             score = labelDistance(37,0);
@@ -191,8 +213,13 @@ const VisionNew = (() => {
             if (score > 5 || score > best) continue;
             const hp = numberAt(35), mp = numberAt(51);
             if (!hp || mp === null || score > best) continue;
-            if (score < best) result = {hp,mp};
+            const lv = levelAt();
+            if (score < best) result = lv === null ? {hp,mp} : {hp,mp,lv};
             else if (hp !== result?.hp || mp !== result?.mp) result = null;
+            else if (lv !== null) {
+                if (result.lv === undefined) result.lv = lv;
+                else if (result.lv !== lv) result.lv = null;
+            }
             best = score;
         }
         return result;
@@ -242,6 +269,7 @@ const VisionNew = (() => {
     };
     function sceneForBranch(branch) {
         if (branch === 'kira_ama_new_arugo') return battleThresholds.killerArmor;
+        if (branch === 'hagure_new_arugo') return battleThresholds.liquidMetal;
         const key = typeof branch==='string' ? branch.split('_')[0] : '';
         return Object.hasOwn(battleThresholds,key) ? battleThresholds[key] : null;
     }
@@ -1108,7 +1136,7 @@ const VisionNew = (() => {
     }
 
     // Grouped input: enemy-ally-damages-sourceIDs-. Old three-list inputs remain valid.
-    function buildGroupedInput(history, h='?', m='?', s='?') {
+    function buildGroupedInput(history, h='?', m='?', s='?', enemyActionsForTurn) {
         const enemy = [], ally = [], damages = [], sources = [];
         for (const {actionId, damage, target} of history) {
             const action = this.actions[actionId];
@@ -1122,10 +1150,14 @@ const VisionNew = (() => {
             if (action.damage) {
                 damages.push(damage);
                 // Grouping actions by side loses who dealt each chronological hit.
-                sources.push(id);
+                sources.push(action.sourceId ?? id);
             }
         }
         if (!enemy.length && !ally.length) return '';
+        if (enemyActionsForTurn?.(1) === 0) {
+            s += ' pre';
+            enemy.unshift(0);
+        }
         const input = `${h} ${m} ${s} ${enemy.join(' ')}-${ally.join(' ')}-${damages.join(' ')}-`;
         return sources.length ? `${input}${sources.join(' ')}-` : input;
     }
@@ -1717,6 +1749,38 @@ const VisionNew = (() => {
             return buildGroupedInput.call(this, history.slice(0,end), h, m, s);
         }
     });
+
+    registerTextBattle('hagure_new_arugo', [1], [
+        [21,'みとれる',/はぐれメタルは(?:あに)?[み果見□]とれて/,false,{repeatAfterBlank:true}],
+        [201,'イオ','イオを',true], [195,'にげる','はぐれメタルはにげだした']
+    ], [heroHeal, defend, buff, moreheal, thrust, heroMidheal, fullheal, swift, herb,
+        [45,'一閃づき',/一閃づき|いっせんづき|ねらいすました突き/,true], [63,'バーハ','バーハを'],
+        [69,'けものづき','けものづき',true], [70,'きゅうしょづき','きゅうしょづき',true],
+        [71,'ザキ','ザキを'], [72,'ザラキ','ザラキを']
+    ], true);
+    const hagure = getBoss({branch:'hagure_new_arugo'});
+    hagure.actions[34].sourceId = 1034;
+    hagure.phrases.push('おどろきとまどっている', 'まだこちらにきづいていない', 'ねらいすました突き',
+        'ダメージをあたえられない', 'みとれている', 'をたおした');
+    hagure.setup = function({register, submit, finishBattle}) {
+        let preemptive = false;
+        register(text => {
+            if (/はぐれメタルは□?(?:おどろきとまどっている|まだこちらにきづいていない)/.test(text)) {
+                preemptive = true;
+                return;
+            }
+            if (text === 'あはしんでしまった！') return finishBattle();
+            const id = this.actionFor(text);
+            if (id == null || (!this.actions[id].ally && !/はぐれメタル[はの]/.test(text))) return;
+            submit(id);
+            if (id === 195) finishBattle();
+        });
+        return {enemyActionsForTurn:turn => turn === 1 && preemptive ? 0 : 1};
+    };
+    hagure.encode = function(history, h, m, s='?', enemyActionsForTurn, _formationBranch, status) {
+        if (status?.lv != null) s += ` hp=${status.hp} mp=${status.mp} lv=${status.lv}`;
+        return buildGroupedInput.call(this, history, h, m, s, enemyActionsForTurn);
+    };
 
     registerTextBattle('reokonn_lv8_new_arugo', [1], [
         [78,'いなずまづき',/いな[ずす]ま[づつ]き/,true], [79,'ホイミ','はホイミを','heal'],

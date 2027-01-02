@@ -104,7 +104,7 @@
         loopToken: 0,
         detached: false,
         reader: null,
-        skeletonStart: null,
+        openingHud: null,
         lastVisionInput: "",
         lastFrameAt: 0,
         lastFpsAt: 0,
@@ -558,20 +558,22 @@
     statusCanvas.height = VisionNew.statusCrop.h;
     const statusContext = statusCanvas.getContext("2d", {willReadFrequently: true});
 
-    function captureSkeletonStatus(video, time) {
-        const start = state.skeletonStart;
+    function captureOpeningStatus(video, time) {
+        const start = state.openingHud;
         if (!start || start.status || state.history.length) return;
         const {x, y, w, h} = VisionNew.statusCrop;
         if (video.videoWidth < x+w || video.videoHeight < y+h) return;
         statusContext.drawImage(video, x, y, w, h, 0, 0, w, h);
         const reading = VisionNew.readBattleStatus(statusContext.getImageData(0, 0, w, h).data);
         const previous = start.pending;
-        if (!reading || reading.hp > 51 || reading.mp > 17) {
+        if (!reading || (start.readLevel
+            ? !Number.isInteger(reading.lv) || reading.lv < 25 || reading.lv > 47
+            : reading.hp > 51 || reading.mp > 17)) {
             start.pending = null;
             return;
         }
         if (previous && time > previous.time && time - previous.time <= .35 &&
-            reading.hp === previous.hp && reading.mp === previous.mp) {
+            reading.hp === previous.hp && reading.mp === previous.mp && (!start.readLevel || reading.lv === previous.lv)) {
             start.status = reading;
         }
         start.pending = {...reading, time};
@@ -581,8 +583,9 @@
         window.resetVisionSearch?.({clearActions});
         if (clearActions) state.lastVisionInput = "";
         if (resetReader) state.reader?.reset();
-        state.skeletonStart = ["gaikotu_new_arugo", "gaikotu_pair_new_arugo"].includes(state.reader?.emulator?.branch)
-            ? {herbs: skeletonHerbs} : null;
+        const branch = state.reader?.emulator?.branch;
+        state.openingHud = ["gaikotu_new_arugo", "gaikotu_pair_new_arugo"].includes(branch)
+            ? {herbs: skeletonHerbs} : branch === "hagure_new_arugo" ? {readLevel: true} : null;
         ui.messageText.textContent = "-";
         cancelDamageEdit();
         state.history = [];
@@ -980,9 +983,9 @@
             [h, m, s] = getBattleStartTime();
         }
         const command = state.reader.profile?.encode?.(historyEntries, h, m, s,
-            state.reader.enemyActionsForTurn, state.reader.formationBranch) || "";
-        if (!state.skeletonStart || !command) return command;
-        const {herbs, status} = state.skeletonStart;
+            state.reader.enemyActionsForTurn, state.reader.formationBranch, state.openingHud?.status) || "";
+        if (state.openingHud?.herbs == null || !command) return command;
+        const {herbs, status} = state.openingHud;
         const stats = status ? `hp=${status.hp} mp=${status.mp} ` : "";
         return command.replace(battleTimePrefix, `$&herbs=${herbs} ${stats}`);
     }
@@ -1121,7 +1124,7 @@
         };
         state.history.push(entry);
         // Charge accepted actions, never proposed tactics, OCR damage updates or retries.
-        if (state.skeletonStart && entry.actionId === 23) skeletonHerbs = Math.max(0, skeletonHerbs - 1);
+        if (state.openingHud?.herbs != null && entry.actionId === 23) skeletonHerbs = Math.max(0, skeletonHerbs - 1);
         advanceDisplayPointer();
 
         const limit = getTurnActionLimit(state.displayTurnActions, state.turnIndex);
@@ -1317,17 +1320,17 @@
                     const message = state.reader.readFrame(readPixels(VisionNew.crop), mediaTime,
                         healing ? readPixels(VisionNew.healCrop) : null);
                     if (message.entrance) startOcrBattle(message.entrance);
-                    if (state.skeletonStart) {
+                    if (state.openingHud?.herbs != null) {
                         const branch = state.reader.formationBranch;
-                        if (branch && branch !== state.skeletonStart.formation) {
-                            state.skeletonStart.formation = branch;
+                        if (branch && branch !== state.openingHud.formation) {
+                            state.openingHud.formation = branch;
                             window.selectVisionBattleEmulator?.(branch);
                             updateEngineLabel();
                         }
                         // The second announcement may extend this turn before it rolls over.
                         if (message.candidate) syncEnemyActionCount();
                     }
-                    if (!message.candidate) captureSkeletonStatus(ui.video, mediaTime);
+                    if (!message.candidate) captureOpeningStatus(ui.video, mediaTime);
                     ui.messageText.textContent = message.text || "-";
                     drawOverlay(message.damageReadings);
                     handlePendingDamages(message.matches, message.damageReadings, Boolean(message.candidate));
