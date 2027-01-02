@@ -363,6 +363,10 @@ namespace {
                 builder.push(0, isMatchStrWithTrim(argv[i], "ac") ? 'z' : 'd');
                 continue;
             }
+            if (isMatchStrWithTrim(argv[i], "heal")) {
+                builder.pushHeal(BattleEmulator::HEAL);
+                continue;
+            }
             if (isMatchStrWithTrim(argv[i], "x")) {
                 builder.push(0, 'x');
                 continue;
