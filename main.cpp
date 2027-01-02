@@ -508,7 +508,7 @@ namespace{
                                               damages);
                 if(foundSeeds == 1){
                     if (isDefeated(BasePlayers, seed, aActions, damages)) {
-                        std::cout << "**YOU WILL NOW LOSE!**\n";
+                        std::cout << ErusionnSearch::DefeatMessage << '\n';
                         continue;
                     }
                     auto test = SearchRequest(BasePlayers, seed, aActions, THREAD_COUNT, true);
@@ -582,6 +582,10 @@ namespace{
         auto elapsed_time1 = std::chrono::duration_cast<std::chrono::microseconds>(t3 - t0).count();
         PerformanceDebug("Searcher multi", BattleEmulator::getTurnProcessed(), static_cast<double>(elapsed_time1), 0);
 #endif
+        if (searched.error == ErusionnSearch::DefeatMessage) {
+            std::cout << searched.error << '\n';
+            return true; // The request is resolved; do not retry it.
+        }
         std::cout << "Search: variant=" << ErusionnSearch::VariantName(searched.variant)
                   << " victory=" << searched.victory << " prefix=" << searched.prefixLength
                   << " turns=" << searched.length << " enemy_hp=" << searched.genome.EnemyPlayer.hp << " position=" << searched.replay.position
@@ -1136,6 +1140,7 @@ namespace {
 
         (void)numThreads; (void)dropbug;
         auto searched = ErusionnSearch::Run(copiedPlayers, seed, gene);
+        if (searched.error == ErusionnSearch::DefeatMessage) return searched.error + '\n';
         if (!searched.victory || !searched.replayVerified || searched.genome.EnemyPlayer.hp != 0)
             return "SearchRequest failed: " + searched.error;
         auto &genome = searched.genome;
@@ -1226,7 +1231,8 @@ EMSCRIPTEN_KEEPALIVE const char *wasm_search_dump(int resultIndex, uint64_t seed
         int actions[350] = {}, damages[350] = {};
         fillArraysFromResult(result, actions, damages);
         if (isDefeated(BasePlayers, seed, actions, damages)) {
-            wasmLastDump = "**YOU WILL NOW LOSE!**\n";
+            wasmLastDump = ErusionnSearch::DefeatMessage;
+            wasmLastDump += '\n';
             wasmLastTurnProcessed = BattleEmulator::getTurnProcessed();
             return wasmLastDump.c_str();
         }

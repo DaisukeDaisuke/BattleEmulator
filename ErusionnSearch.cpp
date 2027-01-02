@@ -187,6 +187,20 @@ struct Context {
         // A regular attack is terminal-only, including a miss or a skipped action.
         return (action & B::ACTION_ID_MASK) != B::ATTACK_ALLY || s.players[1].hp == 0;
     }
+    // Before pruning, try every legal command and equipment choice. A timeout
+    // or a rejected nonterminal attack is not evidence that the hero died.
+    bool diesNextTurn() {
+        if (!canStep(root)) return false;
+        for (int action : Actions) for (int gear : {0, B::ACTION_BARE_HANDS}) {
+            const int encoded = action | gear;
+            if (!legal(root.players[0], encoded, true)) continue;
+            if (expired()) return false;
+            State child = root;
+            step(child, encoded);
+            if (child.players[0].hp > 0) return false;
+        }
+        return true;
+    }
     void consider(const Node &n, const std::vector<Link> &links) {
         if (n.s.players[1].hp != 0 || Clock::now() >= deadline) return;
         if (std::tie(n.s.records, n.s.changes) >= std::tie(bestPosition, bestChanges)) return;
@@ -617,8 +631,9 @@ ErusionnSearchResult ErusionnSearch::Run(const Player initial[2], uint64_t seed,
         }
         return finish();
     }
-    if (ctx.root.players[0].hp <= 0) {
-        ctx.result.error = "Hero is dead after the immutable prefix."; return finish();
+    if (ctx.root.players[0].hp <= 0 || ctx.diesNextTurn()) {
+        ctx.result.error = DefeatMessage;
+        return finish();
     }
     const int v = options.variant;
     if (v == 12)

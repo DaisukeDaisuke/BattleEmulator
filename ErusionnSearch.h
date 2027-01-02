@@ -34,6 +34,7 @@ struct ErusionnSearchResult {
 
 class ErusionnSearch {
 public:
+    static constexpr const char *DefeatMessage = "**YOU WILL NOW LOSE!**";
     // All entries preceding -1 are immutable, regardless of prefix length.
     static ErusionnSearchResult Run(const Player initial[2], uint64_t seed,
         const int prefix[350], const ErusionnSearchOptions &options = {});
