@@ -997,6 +997,7 @@ int BattleEmulator::callAttackFun(int32_t Id, int *position, Player *players, in
                 baseDamage = static_cast<int>(tmp);
                 const int level = players[attacker].TensionLevel;
                 if (level) baseDamage = int(baseDamage * Ally_TensionTable[level - 1]) + level * Ally_TensionLevel;
+                baseDamage = std::min(baseDamage, 1999); // 一閃づきの上限はテンション補正後、怒り判定前
             } else {
                 kaihi = true;
             }
